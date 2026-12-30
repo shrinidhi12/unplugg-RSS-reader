@@ -39,7 +39,7 @@ const find = m => {
 const lookAt = a => { a = a.trim(); return find({ sites: [/^https?:\/\//i.test(a) ? a : 'https://' + a] }); };
 
 // --- Screens
-const SCREENS = ['welcome', 'pick', 'follow', 'trim', 'export', 'work', 'brief', 'off', 'all', 'saved', 'sources', 'privacy'];
+const SCREENS = ['welcome', 'new', 'begin', 'pick', 'follow', 'trim', 'export', 'work', 'brief', 'off', 'all', 'saved', 'sources', 'privacy'];
 const open = { brief: openBrief, all: openAll, saved: openSaved, sources: openSources, pick: countPicks, follow: openFollow, trim: openTrim };
 function go(name) { if (location.hash === '#' + name) route(); else location.hash = name; }
 function route() {
@@ -79,6 +79,7 @@ $('#shots').onchange = async e => {
     tell(names.length ? `Read ${many(names.length, 'name')} from ${many(files.length, 'screenshot')}. Fix any that look wrong, or add more.` : 'No account names could be read. Use a screenshot of the Following list itself.');
   } catch (x) { tell('Could not read that image: ' + x.message + '.'); } finally { $('#shots').disabled = false; countPicks(); }
 };
+$('.to-names').onclick = () => { $('#more').open = true; };
 const drop = $('#drop');
 for (const t of ['dragenter', 'dragover']) drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); });
 for (const t of ['dragleave', 'drop']) drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); });

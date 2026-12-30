@@ -21,13 +21,39 @@
       <h1 class="hl">Get your attention back</h1>
       <p class="lead">Follow what matters. Read one short brief a day. Then log off and ditch the doomscroll.</p>
       <div class="ways">
-        <a class="way main" href="#pick"><b>Tap to pick</b><span>Choose from well-known sources. Takes about a minute.</span></a>
-        <a class="way" href="#export"><b>Use my official export</b><span>Bring over who you follow on Instagram or TikTok. They can take days to send the file.</span></a>
+        <a class="way main" href="#new"><b>I'm new to RSS</b><span>See what it is and how it gives you your attention back.</span></a>
+        <a class="way" href="#begin"><b>I've used RSS before</b><span>Go straight to setting up.</span></a>
       </div>
       <p class="note">Free. No account, no ads, nothing to install.</p>
     </div>
     <div class="paper" aria-hidden="true"><strong>Your daily brief</strong><i></i><i class="s"></i><hr><i></i><i class="s"></i><hr><i></i><i class="s"></i><hr><strong class="end">The end.</strong></div>
   </div>
+</main>
+
+<main id="new" hidden>
+  <h1>A feed you control</h1>
+  <p class="lead">Social apps decide what you see and never run out, so you keep scrolling. RSS works the other way: you choose which websites to follow, and their new posts come to you in one place.</p>
+  <ul class="plain">
+    <li><b>You choose what's in it.</b> Only sources you picked show up. No algorithm, suggestions or ads added by us.</li>
+    <li><b>It ends.</b> You get one short brief a day. When you've read it, you're done.</li>
+    <li><b>You can leave any time.</b> RSS is an open standard, so your list works in other readers too.</li>
+  </ul>
+  <h2>How do you want to start?</h2>
+  <div class="ways">
+    <a class="way" href="#export"><b>Import</b><span>Bring your list from another reader, Instagram, TikTok or somewhere else.</span></a>
+    <a class="way main" href="#pick"><b>Build from scratch</b><span>Tap to choose from well-known sources. Takes about a minute.</span></a>
+  </div>
+  <p class="note"><a href="#welcome">Back</a></p>
+</main>
+
+<main id="begin" hidden>
+  <h1>How do you want to start?</h1>
+  <p class="lead">Either way, you can add and remove sources later.</p>
+  <div class="ways">
+    <a class="way main" href="#export"><b>Import</b><span>Bring your list from another reader, Instagram, TikTok or somewhere else.</span></a>
+    <a class="way" href="#pick"><b>Build from scratch</b><span>Tap to choose from well-known sources. Takes about a minute.</span></a>
+  </div>
+  <p class="note"><a href="#welcome">Back</a></p>
 </main>
 
 <main id="pick" hidden>
@@ -70,21 +96,29 @@
 </main>
 
 <main id="export" hidden>
-  <h1>Bring everyone over</h1>
-  <p class="lead">Ask the app for your data, then drop the file here.</p>
-  <div class="two">
-    <section><h2>Instagram</h2><ol>
+  <h1>Import your list</h1>
+  <p class="lead">Where are you coming from?</p>
+  <details class="from" name="from"><summary>Another RSS reader</summary>
+    <p>Most readers can hand over your list as an OPML file. Download it, then drop it below.</p><ul class="plain">
+    <li><b>Feedly:</b> on a computer, open <a href="https://feedly.com/i/opml" target="_blank" rel="noopener noreferrer">its export page</a>.</li>
+    <li><b>NetNewsWire on a Mac:</b> choose File, then Export Subscriptions.</li>
+    <li><b>Inoreader and others:</b> look in the settings for "Export" or "OPML".</li></ul></details>
+  <details class="from" name="from"><summary>Instagram</summary><ol>
       <li>Open <a href="https://www.instagram.com/download/request" target="_blank" rel="noopener noreferrer">Instagram's download page</a> and sign in.</li>
       <li>Choose only <b>Followers and following</b>, the <b>JSON</b> format and <b>All time</b>.</li>
-      <li>Wait for the email, then download the ZIP file.</li></ol></section>
-    <section><h2>TikTok</h2><ol>
+      <li>Wait for the email, then download the ZIP file.</li></ol><p class="note">The file can take days to arrive. <a href="#pick">Start with a few sources now</a> and add it later.</p></details>
+  <details class="from" name="from"><summary>TikTok</summary><ol>
       <li>Open <a href="https://www.tiktok.com/setting/download-your-data" target="_blank" rel="noopener noreferrer">TikTok's download page</a>, or look for <b>Download your data</b> in the app's settings.</li>
       <li>Choose the <b>JSON</b> format and request the file.</li>
-      <li>Come back for it within about four days, before the link expires.</li></ol></section>
-  </div>
+      <li>Come back for it within about four days, before the link expires.</li></ol><p class="note">The file can take days to arrive. <a href="#pick">Start with a few sources now</a> and add it later.</p></details>
+  <details class="from" name="from"><summary>Somewhere else</summary><ul class="plain">
+    <li><b>Any social app:</b> <a href="#pick" class="to-names">type the account names or add screenshots</a> of who you follow.</li>
+    <li><b>Email newsletters:</b> <a href="#follow">paste a link to any issue</a>.</li>
+    <li><b>Unplugg Feeds on another device:</b> open your sync link here.</li></ul></details>
+  <h2>Have your file?</h2>
   <label id="drop"><input type="file" id="file" multiple accept=".zip,.json,.html,.txt,.opml,.xml"><b>Drop your file here</b><span>or click to choose it</span></label>
-  <p class="note">The file is read on your device and never uploaded. An OPML file from another reader works too.</p>
-  <p>Don't want to wait? <a href="#pick">Tap to pick a few now</a> and add the file when it comes.</p>
+  <p class="note">The file is read on your device and never uploaded.</p>
+  <p>No list to bring? <a href="#pick">Build from scratch</a></p>
 </main>
 
 <main id="work" hidden>
