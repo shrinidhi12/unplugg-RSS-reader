@@ -44,6 +44,10 @@ Two features need a mail service and stay hidden without one: a private address 
 
 To try both without a mail service, run `FAKE_MAIL=1 node dev.js`, post a letter as JSON to `/dev/letter` and see sent mail at `/dev/sent`.
 
+## Next up
+
+1. Turn on email: private addresses for email-only newsletters, and the daily brief by email. Both are built and wait for a mail service, as described above.
+
 ## Limits
 
 - Friends, most creators and small businesses have no feed to find.
