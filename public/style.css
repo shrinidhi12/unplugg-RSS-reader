@@ -42,7 +42,7 @@ footer{padding:18px max(5vw,16px);border-top:2px solid var(--line);color:var(--s
 #r-img{max-width:100%;max-height:70vh;display:block;margin:0 0 18px}#r-note{background:var(--card);border:2px solid var(--ink);padding:14px 16px}
 #audio{position:sticky;bottom:0;z-index:2;background:var(--card);border-top:2px solid var(--ink);padding:10px max(5vw,16px) 12px}#audio p{margin:0 auto 8px;max-width:760px;font-size:15px;overflow-wrap:anywhere}#audio div{display:flex;flex-wrap:wrap;gap:8px;max-width:760px;margin:0 auto;align-items:center}#audio audio{flex:1 1 220px;height:44px}#audio button,#audio select{padding:6px 10px}
 .plain li{display:list-item;border:0;padding:6px 0}@media(max-width:560px){#audio audio{order:-1;flex-basis:100%}}
-.link.in{padding:0}
+.link.in{padding:0}.address{font-weight:700;font-size:18px;overflow-wrap:anywhere;background:var(--card);border:2px solid var(--ink);padding:12px 14px}#digest-email{flex:1 1 220px;min-width:0}
 .sub{font-size:17px;margin:22px 0 10px}#nl,#wr{display:flex;gap:10px;flex-wrap:wrap}#nl input,#wr input{flex:1 1 240px;min-width:0}.more{margin:26px 0 0;font-weight:700}
 #sync-join{display:flex;gap:10px;flex-wrap:wrap}#sync-join input{flex:1 1 240px;min-width:0}#sync-qr{background:#fff;border:2px solid var(--ink);padding:12px;width:220px}#sync-qr svg{display:block;width:100%;height:auto}
 .trim{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}.trim input{width:22px;height:22px;min-height:0;margin:2px 0 0;flex:none}.trim span{display:block}

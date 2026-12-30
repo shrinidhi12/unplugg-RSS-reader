@@ -4,7 +4,7 @@ const STOP = new Set('the and for with that this from are was were has have had 
 export const keyWords = t => new Set((t.toLowerCase().match(/[\p{L}\p{N}’']+/gu) || []).map(w => w.replace(/[’']s$/, '').replace(/[’']/g, '')).filter(w => w.length > 2 && !STOP.has(w)));
 
 // Someone can follow a paper, its beats and its writers at once. That is one publisher, and one story, not several.
-const publisher = p => { if (p.via === 'bluesky' || p.via === 'mastodon') return p.feed; try { return new URL(p.link).hostname.replace(/^www\./, ''); } catch { return p.feed; } };
+const publisher = p => { if (['bluesky', 'mastodon', 'email'].includes(p.via)) return p.feed; try { return new URL(p.link).hostname.replace(/^www\./, ''); } catch { return p.feed; } };
 export const canonical = u => { try { const x = new URL(u); x.hash = ''; for (const k of [...x.searchParams.keys()]) if (/^(utm_|at_|mc_|partner$|emc$|rss$|smid$|cmpid$|ref$|traffic_source$)/i.test(k)) x.searchParams.delete(k); return x.href; } catch { return u; } };
 // Keeps each article once, under the most specific source: the one that posts least.
 export function once(posts, count) {
@@ -32,6 +32,7 @@ export function groupStories(items) {
   }
   return groups.map(g => g.members);
 }
+export const clean = (t, src) => { let s = t.replace(/(\s+#[\p{L}\p{N}_]+)+\s*$/u, ''); for (const sep of [' | ', ' - ']) if (s.endsWith(sep + src)) s = s.slice(0, -(sep + src).length); return s || t; };
 export const hidden = (p, words) => words.some(w => (p.title + ' ' + p.summary).toLowerCase().includes(w));
 
 export function buildBrief({ posts, sources, size = 10, now = Date.now(), last = 0, words = [], shown = {} }) {

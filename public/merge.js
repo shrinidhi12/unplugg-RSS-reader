@@ -10,12 +10,15 @@ export function mergeList(base, local, remote, id, cap) {
 }
 export const mergeMap = (base = {}, local = {}, remote = {}, both) => Object.fromEntries([...new Set([...Object.keys(local), ...Object.keys(remote)])].map(k => [k, pick(base[k], local[k], remote[k], (l, r) => l === undefined ? r : r === undefined ? l : both(l, r))]).filter(([, v]) => v !== undefined));
 const max = (a, b) => Math.max(a, b);
+// Two devices that each made one agree on the same one, whichever does the merging.
+const oneOf = (b, l, r, id, join = x => x) => pick(b ?? null, l ?? null, r ?? null, (x, y) => !x ? y : !y ? x : x[id] === y[id] ? join(x, y) : x[id] < y[id] ? x : y);
 export function merge(base, local, remote) {
   const b = base || {}, l = local, r = remote;
   return {
     sources: mergeList(b.sources, l.sources, r.sources, 'url', 2000), saved: mergeList(b.saved, l.saved, r.saved, 'link', 200),
     settings: mergeMap(b.settings, l.settings, r.settings, x => x), shown: mergeMap(b.shown, l.shown, r.shown, max), places: mergeMap(b.places, l.places, r.places, max),
     stats: mergeMap(b.stats, l.stats, r.stats, (x, y) => [max(x[0], y[0]), max(x[1], y[1])]),
+    mailbox: oneOf(b.mailbox, l.mailbox, r.mailbox, 'id', (x, y) => ({ ...x, seen: [...new Set([...x.seen, ...y.seen])].sort() })), digest: oneOf(b.digest, l.digest, r.digest, 'token'),
     // One brief a day on every device: a finished one stays finished, otherwise the newer day wins, then the one made first.
     edition: pick(b.edition ?? null, l.edition ?? null, r.edition ?? null, (x, y) => !x ? y : !y ? x : x.key !== y.key ? (x.at > y.at ? x : y) : x.done ? x : y.done ? y : x.at <= y.at ? x : y),
   };

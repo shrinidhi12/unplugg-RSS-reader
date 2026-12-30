@@ -1,12 +1,13 @@
 import { readFiles, namesFromText } from './import.js';
 import { match } from './match.js';
 import { namesFromImages } from './ocr.js';
-import { buildBrief, editionKey, hidden, minutes, shortlist, trimAdvice } from './brief.js';
+import { buildBrief, clean, editionKey, hidden, minutes, shortlist, trimAdvice } from './brief.js';
 import { makeSync, newSecret, readSecret } from './sync.js';
 import { qrcode } from './qrcode.js';
-import { db, pack, unpack, tidy, VIA } from './store.js';
+import { db, isHttp, pack, unpack, tidy, VIA } from './store.js';
 import { isPlatform, kind, playAudio, siteName } from './media.js';
 import starter from './starter.js';
+import { ask, closeBox, isMail, newToken, openBox, readBox, toPost } from './letters.js';
 import { PUBS, writerFeed, newsletterFeed } from './follow.js';
 
 // The phone apps carry their own copy of these pages and ask the website for feeds.
@@ -17,7 +18,6 @@ const many = (n, s, p = s + 's') => `${n.toLocaleString()} ${n === 1 ? s : p}`;
 const DAY = 864e5;
 const ago = t => { if (!t) return 'no dates given'; const d = Math.floor((Date.now() - t) / DAY); return d < 1 ? 'posted today' : d < 60 ? `last post ${many(d, 'day')} ago` : `last post ${new Date(t).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}`; };
 const when = t => !t ? 'recently' : Date.now() - t < DAY ? new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : new Date(t).toLocaleDateString(undefined, Date.now() - t < 6 * DAY ? { weekday: 'long' } : { month: 'long', day: 'numeric' });
-const clean = (t, src) => { let s = t.replace(/(\s+#[\p{L}\p{N}_]+)+\s*$/u, ''); for (const sep of [' | ', ' - ']) if (s.endsWith(sep + src)) s = s.slice(0, -(sep + src).length); return s || t; };
 async function pool(list, n, fn) { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < list.length) await fn(list[i++]); })); }
 const call = async (path, body) => {
   const asked = JSON.stringify([...new URLSearchParams(path.split('?')[1] || '')].map(([, v]) => v).sort());
@@ -46,6 +46,7 @@ function route() {
   const h = location.hash.slice(1);
   if (/^feed=/.test(h)) return openShared(h.slice(5));
   if (/^sync=/.test(h)) return openInvite(h);
+  if (/^email-(confirm|stop)=/.test(h)) return openEmailLink(h);
   let s = SCREENS.includes(h) ? h : db.sources.length ? 'brief' : 'welcome';
   if (!db.sources.length && ['brief', 'all', 'off'].includes(s)) s = 'welcome';
   if (s === 'work' && !busy && !found.length) s = 'welcome';
@@ -186,13 +187,15 @@ function getPosts(tell) {
   if (posts && postsFor === key) return Promise.resolve(posts);
   if (loading?.key === key) return loading.p;
   const p = (async () => {
-    const list = db.sources, items = [], bad = {}; let n = 0;
+    const items = [], bad = {}; let n = 0; const letters = db.mailbox ? await checkMail().catch(e => { for (const s of db.sources) if (isMail(s.url)) bad[s.url] = e.message; return []; }) : [];
+    letters.filter(l => !l.confirm).forEach((l, i) => items.push(toPost(l, i)));
+    const list = db.sources.filter(s => !isMail(s.url)); for (const i of items) i.source = db.sources.find(s => s.url === i.feed)?.name || i.source;
     await pool(list, 12, async s => {
       try { (await call('posts?url=' + encodeURIComponent(s.url))).items.forEach((it, rank) => { if (it.date) items.push({ ...it, title: clean(it.title, s.name), rank, source: s.name, feed: s.url, via: s.via }); }); }
       catch (e) { bad[s.url] = e.message; }
       tell(`Reading ${++n} of ${many(list.length, 'source')}.`);
     });
-    posts = items.sort((a, b) => b.date - a.date); postsFor = key; errors = bad; return posts;
+    const mine = new Set(db.sources.map(s => s.url)); posts = items.filter(i => mine.has(i.feed)).sort((a, b) => b.date - a.date); postsFor = db.sources.map(s => s.url).join(); errors = bad; return posts;
   })().finally(() => { loading = null; });
   loading = { key, p }; return p;
 }
@@ -220,13 +223,14 @@ async function openStory(p, after) {
   note('');
   $('#r-meta').textContent = `${p.source}, ${when(p.date)}`; $('#r-title').textContent = p.title;
   const label = () => { s.textContent = isSaved(p) ? 'Saved' : 'Save'; }; label(); s.onclick = () => { toggleSave(p); label(); after?.(); };
-  show('#r-link', !platform && p.link !== p.audio); $('#r-link').href = platform ? '#' : p.link; $('#r-link').textContent = `Open on ${siteName(p.link)}`;
+  const mail = isMail(p.link); show('#r-links', mail && p.links?.length); $('#r-links').open = false; $('#r-links ul').replaceChildren(...(mail ? p.links || [] : []).filter(l => isHttp(l.url) && !isPlatform(l.url)).map(l => el('li', {}, el('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer', textContent: l.text }))));
+  show('#r-link', !platform && !mail && p.link !== p.audio); $('#r-link').href = platform ? '#' : p.link; $('#r-link').textContent = `Open on ${siteName(p.link)}`;
   show('#r-listen', type === 'audio'); $('#r-listen').onclick = () => { d.close(); playAudio(p); };
   const img = $('#r-img'); show('#r-img', p.image); img.onerror = () => { img.hidden = true; }; if (p.image) img.src = p.image; else img.removeAttribute('src');
   fill(p.body || (p.summary ? [p.summary] : []));
   d.onclose = () => { if (d.open) return; opened++; }; // ignore a late event from the story before
   if (!d.open) d.showModal(); d.scrollTop = 0;
-  if (type !== 'text' || platform || (p.body || []).join(' ').length > 1800) return;
+  if (type !== 'text' || platform || mail || (p.body || []).join(' ').length > 1800) return;
   // The feed holds only an excerpt, so fetch the story from the publisher's page.
   if (!p.body) note('Getting the full story.');
   let r; try { r = articles.get(p.link) || await call('read?url=' + encodeURIComponent(p.link)); articles.set(p.link, r); } catch { r = {}; }
@@ -293,7 +297,7 @@ $('#pub').append(...PUBS.map(p => el('option', { value: p.id, textContent: p.nam
 function openFollow() {
   const p = pubNow(); $('#wr').hidden = !p.writer; $('#wr-status').textContent = p.writer ? '' : `${p.name} has no feeds for single writers.`;
   $('#beats').replaceChildren(...p.beats.map(b => el('label', {}, el('input', { type: 'checkbox', checked: follows(b.url), onchange: e => { if (e.target.checked) addOne(b.url, `${p.name}, ${b.name}`); else { db.setSources(db.sources.filter(s => s.url !== b.url)); if (db.edition && !db.edition.done) db.set('edition', null); $('nav').hidden = !db.sources.length; followCount(); } } }), b.name)));
-  followCount();
+  followCount(); showMail();
 }
 async function tryFollow(form, input, status, plan, none) {
   const b = form.querySelector('button'), tell = t => { status.textContent = t; }, want = plan(input.value); if (!want) return tell(none);
@@ -314,7 +318,7 @@ $('#nl').onsubmit = async e => {
   let f = null;
   if (/\.[a-z]{2,}(\/|$)/i.test(t) && !/substack\.com\/@/i.test(t)) { b.disabled = true; tell('Looking for the feed.'); try { f = (await lookAt(t))[0]; } catch {} b.disabled = false; }
   const url = f?.url || newsletterFeed(t);
-  return tryFollow(form, i, $('#nl-status'), () => url && { url, name: r => r.title || f?.title || t }, 'No feed found for that newsletter. Paste the address of one of its issues on the web. Some newsletters only exist as email, and those cannot be added.');
+  return tryFollow(form, i, $('#nl-status'), () => url && { url, name: r => r.title || f?.title || t }, 'No feed found for that newsletter. Paste the address of one of its issues on the web. Some newsletters only exist as email.' + (mailOn ? ' For those, use a private address below.' : ' Those cannot be added yet.'));
 };
 
 // --- Sources and settings
@@ -325,7 +329,7 @@ function openSources() {
     el('div', {}, el('button', { className: 'link', textContent: x.pin ? 'Unpin' : 'Must-read', ariaLabel: (x.pin ? 'Unpin ' : 'Make a must-read: ') + x.name, onclick: () => upd(x, { pin: !x.pin }) }),
       el('button', { className: 'link', textContent: x.mute > now ? 'Unmute' : 'Mute a week', ariaLabel: (x.mute > now ? 'Unmute ' : 'Mute for a week: ') + x.name, onclick: () => upd(x, { mute: x.mute > now ? 0 : now + 7 * DAY }) }),
       el('button', { className: 'link', textContent: 'Remove', ariaLabel: 'Remove ' + x.name, onclick: () => { db.setSources(db.sources.filter(y => y.url !== x.url)); $('nav').hidden = !db.sources.length; openSources(); } })))));
-  $('#size').value = db.settings.size; $('#words').value = db.settings.words.join(', '); showSync();
+  $('#size').value = db.settings.size; $('#words').value = db.settings.words.join(', '); showSync(); showDigest();
 }
 $('#add').onsubmit = async e => {
   e.preventDefault(); const i = $('#add-url'), b = e.target.querySelector('button'), tell = t => { $('#add-status').textContent = t; }; b.disabled = true; tell('Looking for a feed.');
@@ -343,14 +347,14 @@ function remind() {
 $('#remind').onclick = $('#remind2').onclick = remind;
 $('#opml').onclick = () => {
   const x = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\x00-\x1f]/g, ' ');
-  file('my-follows.opml', 'text/x-opml', `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n<head><title>My follows</title></head>\n<body>\n${db.sources.map(s => `<outline type="rss" text="${x(s.name)}" title="${x(s.name)}" xmlUrl="${x(s.url)}"${s.site ? ` htmlUrl="${x(s.site)}"` : ''}/>`).join('\n')}\n</body>\n</opml>\n`);
+  file('my-follows.opml', 'text/x-opml', `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n<head><title>My follows</title></head>\n<body>\n${db.sources.filter(s => isHttp(s.url)).map(s => `<outline type="rss" text="${x(s.name)}" title="${x(s.name)}" xmlUrl="${x(s.url)}"${s.site ? ` htmlUrl="${x(s.site)}"` : ''}/>`).join('\n')}\n</body>\n</opml>\n`);
 };
 $('#link').onclick = async e => {
   const u = (SITE || location.origin) + '/#feed=' + await pack(db.sources), b = e.target;
   try { await navigator.clipboard.writeText(u); b.textContent = 'Link copied'; setTimeout(() => { b.textContent = 'Copy link to my sources'; }, 2500); } catch { prompt('Copy this link', u); }
 };
 let sure = 0;
-$('#wipe').onclick = e => { if (Date.now() - sure > 5000) { sure = Date.now(); e.target.textContent = 'Tap again to delete everything'; setTimeout(() => { e.target.textContent = 'Delete everything'; }, 5000); return; } sync.stop(); localStorage.clear(); location.href = '/'; };
+$('#wipe').onclick = async e => { if (Date.now() - sure > 5000) { sure = Date.now(); e.target.textContent = 'Tap again to delete everything'; setTimeout(() => { e.target.textContent = 'Delete everything'; }, 5000); return; } const alone = !sync.on(); await Promise.allSettled(alone ? [db.mailbox && closeBox(SITE, db.mailbox), db.digest && ask(SITE, 'digest', 'DELETE', db.digest.token)] : []); sync.stop(); localStorage.clear(); location.href = '/'; };
 // A copied link keeps the list after the #, so it is never sent to the server.
 async function openShared(t) {
   history.replaceState(null, '', '/'); route();
@@ -368,7 +372,7 @@ const sync = makeSync({ base: SITE, snapshot: () => db.snapshot(), onstate: show
   const s = current(); if (!db.sources.length && ['brief', 'all', 'off'].includes(s) || s === 'welcome' && db.sources.length) return route();
   $('nav').hidden = !db.sources.length || s === 'off'; if (['brief', 'saved', 'sources'].includes(s)) open[s]();
 } });
-db.changed = () => sync.later();
+db.changed = () => { sync.later(); digestLater(); };
 const syncLink = () => `${HOME}/#sync=${sync.secret()}`;
 function showSync() {
   const on = sync.on(), s = sync.state(); $('#sync-off').hidden = on; $('#sync-on').hidden = !on;
@@ -409,6 +413,59 @@ const ticked = () => [...document.querySelectorAll('#trim-list :checked')].map(c
 function trimCount() { const n = ticked().length, b = $('#trim-drop'); b.disabled = !n; b.textContent = n ? `Drop ${many(n, 'source')}` : 'Drop none'; $('#trim-note').textContent = ''; }
 $('#trim-drop').onclick = () => { const out = new Set(ticked()); dropped = db.sources; db.setSources(db.sources.filter(s => !out.has(s.url))); if (db.edition && !db.edition.done) db.set('edition', null); posts = posts?.filter(p => !out.has(p.feed)) || null; postsFor = db.sources.map(s => s.url).join(); $('nav').hidden = !db.sources.length; openTrim().then(() => { $('#trim-note').textContent = `Dropped ${many(out.size, 'source')}.`; }); };
 $('#trim-undo').onclick = () => { db.setSources(dropped); if (db.edition && !db.edition.done) db.set('edition', null); dropped = null; posts = null; $('nav').hidden = false; openTrim(); };
+
+// --- Email: a private address for newsletters, and the optional daily email. Both need a mail service, so they stay hidden without one.
+let mailOn = false, mailTimer, digestTimer;
+async function checkMail() {
+  const box = db.mailbox, letters = await readBox(SITE, box);
+  if (!letters) { db.set('mailbox', null); $('#mail-status').textContent = 'Your newsletter address was turned off.'; return []; }
+  const fresh = [...new Map(letters.filter(l => !l.confirm && !box.seen.includes(l.from.address)).map(l => [l.from.address, l.from])).values()];
+  if (fresh.length) { db.setSources([...db.sources, ...fresh.map(f => ({ url: 'mail:' + f.address, name: f.name, via: 'email' }))]); db.set('mailbox', { ...box, seen: [...new Set([...box.seen, ...fresh.map(f => f.address)])].sort() }); $('nav').hidden = false; }
+  return letters;
+}
+async function showMail(look = true) {
+  clearTimeout(mailTimer); $('#mail-box').hidden = !mailOn; const box = db.mailbox; $('#mail-off').hidden = !!box; $('#mail-on').hidden = !box; if (!mailOn || !box) return;
+  $('#mail-address').textContent = box.address; if (!look) return;
+  try {
+    const letters = await checkMail(); if (!db.mailbox) return showMail(false); followCount();
+    $('#mail-list').replaceChildren(...letters.slice(0, 5).map(l => el('li', {}, el('b', { textContent: l.from.name }), l.confirm ? ' asks you to confirm. ' : `: ${l.title} `, l.confirm && isHttp(l.confirm) ? el('a', { className: 'button', href: l.confirm, target: '_blank', rel: 'noopener noreferrer', textContent: 'Confirm sign-up' }) : el('button', { className: 'link', textContent: 'Read', onclick: () => openStory(toPost(l)) }))));
+    $('#mail-status').textContent = letters.length ? '' : 'No mail yet. A confirmation usually arrives within a minute of signing up.';
+  } catch (e) { $('#mail-status').textContent = e.message + '.'; }
+  mailTimer = setTimeout(() => { if (current() === 'follow' && document.visibilityState === 'visible') showMail(); }, 20000);
+}
+$('#mail-start').onclick = async e => { const b = e.target; b.disabled = true; try { db.set('mailbox', await openBox(SITE)); $('#mail-status').textContent = ''; showMail(); } catch (x) { $('#mail-status').textContent = x.message + '.'; } finally { b.disabled = false; } };
+$('#mail-copy').onclick = async e => { const b = e.target; try { await navigator.clipboard.writeText(db.mailbox.address); b.textContent = 'Address copied'; setTimeout(() => { b.textContent = 'Copy address'; }, 2500); } catch { prompt('Copy this address', db.mailbox.address); } };
+$('#mail-check').onclick = () => { $('#mail-status').textContent = 'Checking.'; showMail(); };
+let sureMail = 0;
+$('#mail-stop').onclick = async e => {
+  const b = e.target; if (Date.now() - sureMail > 5000) { sureMail = Date.now(); b.textContent = 'Tap again to turn it off'; setTimeout(() => { b.textContent = 'Turn off this address'; }, 5000); return; }
+  try { await closeBox(SITE, db.mailbox); db.setSources(db.sources.filter(s => !isMail(s.url))); db.set('mailbox', null); if (db.edition && !db.edition.done) db.set('edition', null); showMail(false); followCount(); $('#mail-status').textContent = 'That address is off and its letters are deleted.'; } catch (x) { $('#mail-status').textContent = x.message + '. Nothing was changed.'; }
+};
+const hourName = h => new Date(2026, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+$('#digest-hour').append(...Array.from({ length: 24 }, (_, h) => el('option', { value: h, textContent: hourName(h) }))); $('#digest-hour').value = 7;
+const digestBody = () => ({ sources: db.sources.filter(s => isHttp(s.url)).map(({ url, name, via, pin, mute }) => ({ url, name, via, pin, mute })), size: db.settings.size, words: db.settings.words, zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+function digestLater() {
+  clearTimeout(digestTimer); if (!db.digest) return;
+  digestTimer = setTimeout(async () => { const d = db.digest, body = digestBody(), sum = JSON.stringify(body); if (!d || !body.sources.length || localStorage.getItem('digestSent') === sum) return; try { const r = await ask(SITE, 'digest', 'POST', d.token, { ...body, hour: d.hour }); localStorage.setItem('digestSent', sum); if (r.none) db.set('digest', null); } catch {} }, 4000);
+}
+async function showDigest() {
+  $('#digest-box').hidden = !mailOn; const d = db.digest, draw = r => { $('#digest-form').hidden = !!d; $('#digest-on').hidden = !d; if (d) $('#digest-text').textContent = r?.on === false ? `Check ${d.email} for a confirmation link. Nothing is sent until you click it.` : `Your brief goes to ${d.email} every day at ${hourName(d.hour)}.` + (db.mailbox ? ' Newsletters sent to your private address stay in the app, because we can\'t read them.' : ''); };
+  draw(); if (!mailOn || !d) return;
+  try { const r = await ask(SITE, 'digest', 'GET', d.token); if (r.none) { db.set('digest', null); $('#digest-status').textContent = 'The daily email is off.'; return showDigest(); } draw(r); } catch {}
+}
+$('#digest-form').onsubmit = async e => {
+  e.preventDefault(); const b = e.target.querySelector('button'), email = $('#digest-email').value.trim(), hour = +$('#digest-hour').value, token = newToken(), tell = t => { $('#digest-status').textContent = t; }; b.disabled = true; tell('');
+  try { await ask(SITE, 'digest', 'POST', token, { ...digestBody(), email, hour, create: true }); db.set('digest', { token, email, hour }); $('#digest-email').value = ''; await showDigest(); } catch (x) { tell(x.message + '.'); } finally { b.disabled = false; }
+};
+$('#digest-stop').onclick = async () => { try { await ask(SITE, 'digest', 'DELETE', db.digest.token); db.set('digest', null); localStorage.removeItem('digestSent'); await showDigest(); $('#digest-status').textContent = 'The daily email is off, and your address is deleted.'; } catch (x) { $('#digest-status').textContent = x.message + '. Nothing was changed.'; } };
+// Links in our emails open here and wait for a tap, because mail scanners open every link by themselves.
+function openEmailLink(h) {
+  const [, what, k] = /^email-(confirm|stop)=(.*)$/.exec(h); history.replaceState(null, '', '/'); route(); const box = $('#shared'), yes = $('#shared-add'), say = t => { box.querySelector('p').textContent = t; }; box.hidden = yes.hidden = false; yes.disabled = false;
+  say(what === 'stop' ? 'Stop the daily email? Your address and list are deleted from our server.' : 'Send your brief to this address every day?'); yes.textContent = what === 'stop' ? 'Stop the emails' : 'Yes, send it';
+  yes.onclick = async () => { yes.disabled = true; try { const r = await ask(SITE, `digest?go=${what}&k=${decodeURIComponent(k)}`, 'POST'); yes.hidden = true; $('#shared-no').textContent = 'Close'; say(r.stopped ? 'Stopped. You will get no more emails.' : `Confirmed. Your brief arrives every day at ${hourName(r.hour)}.`); } catch (x) { say(x.message.replace(/\.?$/, '.')); yes.disabled = false; } };
+  $('#shared-no').onclick = () => { box.hidden = true; };
+}
+ask(SITE, 'mail').then(r => { mailOn = !!r.on; if (current() === 'follow') showMail(); if (current() === 'sources') showDigest(); }).catch(() => {});
 
 // Bring in the other device's changes first, so both show the same brief. Don't wait long for a slow connection.
 if (sync.on()) await Promise.race([sync.now(), new Promise(r => setTimeout(r, 3000))]);

@@ -32,6 +32,18 @@ To preview it on your own computer, run `node dev.js` and open http://localhost:
 
 Optional, with no account. The page makes a random secret and derives two keys from it: one finds the copy on the server (Netlify Blobs), the other encrypts it in the browser with AES-GCM and is never sent. The secret lives in a private link or QR code. Changes from two devices are merged in `public/merge.js`. Whoever hosts the site cannot read or recover anyone's list.
 
+## Email (optional)
+
+Two features need a mail service and stay hidden without one: a private address for newsletters that only exist as email, and a daily email of the brief. They use [Resend](https://resend.com). Set these where the site is hosted, then deploy again:
+
+- `MAIL_DOMAIN`: a subdomain used only for this, such as `mail.example.org`, verified in Resend for sending and receiving
+- `RESEND_API_KEY`: a Resend key with full access, since a sending-only key can't read incoming mail
+- `RESEND_WEBHOOK_SECRET`: from a Resend webhook for `email.received` that points to `https://your-site/api/mail-in`
+
+`MAIL_BOXES` (50) and `DIGEST_MAX` (40) cap how many people can use each, so a free mail plan isn't used up. Letters are encrypted with the reader's own key on arrival. The daily email needs the address and source list in readable form.
+
+To try both without a mail service, run `FAKE_MAIL=1 node dev.js`, post a letter as JSON to `/dev/letter` and see sent mail at `/dev/sent`.
+
 ## Limits
 
 - Friends, most creators and small businesses have no feed to find.

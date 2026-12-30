@@ -1,16 +1,14 @@
 // Optional sync with no account. A random secret in a private link connects someone's devices. Everything is encrypted
 // here before it is sent, so the server holds a copy it cannot read.
 import { merge, canon } from './merge.js';
+import { b64, unb64, squeeze } from './seal.js';
 const enc = new TextEncoder(), dec = new TextDecoder();
-export const b64 = b => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
-export const unb64 = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 export const newSecret = () => b64(crypto.getRandomValues(new Uint8Array(16)));
 export const readSecret = t => /(?:^|#sync=)([\w-]{22})$/.exec(String(t).trim())?.[1] || null;
 export async function keys(secret) {
   const raw = await crypto.subtle.importKey('raw', unb64(secret), 'HKDF', false, ['deriveBits', 'deriveKey']), how = info => ({ name: 'HKDF', hash: 'SHA-256', salt: enc.encode('unplugg-feeds'), info: enc.encode(info) });
   return { token: b64(new Uint8Array(await crypto.subtle.deriveBits(how('find'), raw, 256))), lock: await crypto.subtle.deriveKey(how('lock'), raw, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']) };
 }
-const squeeze = async (bytes, S) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new S('deflate-raw'))).arrayBuffer());
 export async function seal(lock, doc) {
   const iv = crypto.getRandomValues(new Uint8Array(12)), body = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, lock, await squeeze(enc.encode(JSON.stringify(doc)), CompressionStream)));
   const all = new Uint8Array(12 + body.length); all.set(iv); all.set(body, 12); return b64(all);
