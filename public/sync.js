@@ -22,14 +22,14 @@ export function makeSync({ base: site = '', snapshot, apply, onstate = () => {} 
   const tell = s => { state = { ...state, ...s }; onstate(state); };
   const ask = async (token, method, body) => {
     const r = await fetch(site + '/api/sync', { method, headers: { authorization: 'Bearer ' + token, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body), cache: 'no-store' });
-    const j = await r.json().catch(() => ({})); if (!r.ok && r.status !== 409) throw new Error(j.error || 'Sync is not answering right now'); return j;
+    const j = await r.json().catch(() => ({})); if (!r.ok && r.status !== 409) throw new Error(j.error || "Sync isn't working right now"); return j;
   };
   async function once() {
     const secret = get('sync', null); if (!secret) return;
     const k = await keys(secret);
     for (let tries = 0; tries < 5; tries++) {
       const r = await ask(k.token, 'GET'); if (get('sync', null) !== secret) return;
-      if (r.gone) { stop(); tell({ error: 'The synced copy was deleted, so this device stopped syncing. Your sources are still here.' }); return; }
+      if (r.gone) { stop(); tell({ error: 'The synced copy got deleted, so this device is on its own now. Your list is still here.' }); return; }
       const theirs = r.data ? await open(k.lock, r.data) : null, mine = snapshot(), doc = theirs ? merge(get('syncBase', null), mine, theirs) : mine;
       if (theirs && canon(doc) !== canon(mine)) apply(doc);
       if (!theirs || canon(doc) !== canon(theirs)) {
@@ -38,12 +38,12 @@ export function makeSync({ base: site = '', snapshot, apply, onstate = () => {} 
       }
       put('syncBase', doc); put('syncAt', Date.now()); return tell({ at: Date.now(), error: '' });
     }
-    throw new Error('Your other device is saving at the same moment. Trying again soon');
+    throw new Error('Your other device is busy syncing. We\'ll try again in a sec');
   }
   function now() {
     if (!get('sync', null)) return Promise.resolve();
     if (running) { again = true; return running; }
-    return running = once().catch(e => tell({ error: e.name === 'OperationError' ? 'The synced copy could not be opened with this link.' : e instanceof TypeError ? 'No connection. Changes will sync later.' : e.message + '.' })).finally(() => { running = null; if (again) { again = false; later(); } });
+    return running = once().catch(e => tell({ error: e.name === 'OperationError' ? "This link doesn't open your synced copy." : e instanceof TypeError ? "You're offline. We'll sync when you're back." : e.message + '.' })).finally(() => { running = null; if (again) { again = false; later(); } });
   }
   const later = () => { clearTimeout(timer); if (get('sync', null)) timer = setTimeout(now, 2000); };
   const stop = () => { clearTimeout(timer); for (const k of ['sync', 'syncBase', 'syncAt']) localStorage.removeItem(k); tell({ at: 0, error: '' }); };

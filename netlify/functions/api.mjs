@@ -17,7 +17,7 @@ const answer = async req => {
   try {
     if (req.method === 'GET' && url.pathname === '/api/posts') {
       const r = await get(q.get('url') || ''), f = parseFeed(r.text, r.url);
-      return f ? reply({ title: f.title, items: f.items }, 900) : reply({ error: 'This address no longer returns a feed' }, 60);
+      return f ? reply({ title: f.title, items: f.items }, 900) : reply({ error: 'The feed is gone' }, 60);
     }
     if (req.method === 'GET' && url.pathname === '/api/find') {
       const list = (k, n) => q.getAll(k).slice(0, n).map(v => v.slice(0, 500));
@@ -34,7 +34,7 @@ const answer = async req => {
       return reply({ site, feeds: site ? await findFeeds({ sites: [site] }) : [] });
     }
     return reply({ error: 'Not found' }, 0, 404);
-  } catch (e) { return reply({ error: e.code === 'ERR_INVALID_URL' ? 'That is not a web address' : e.message }, 0); }
+  } catch (e) { return reply({ error: e.code === 'ERR_INVALID_URL' ? "That doesn't look like a web address" : e.message }, 0); }
 };
 export default async req => {
   const extra = cors(req); if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: extra });

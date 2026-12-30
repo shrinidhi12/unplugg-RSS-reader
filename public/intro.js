@@ -13,7 +13,7 @@ const SCENES = [
 const FEED = [['sunset.daily', 'Suggested for you', 0, '48,201', 'you need to see this one'], ['glowserum.co', 'Sponsored', 2, '1,934', 'Your skin called. Last day for 50% off'], ['maya_r', '', 1, '37', 'finally tried the new place on our street'], ['fluffiestpups', 'Suggested for you', 4, '212,540', 'wait for it...'], ['peak.chasers', 'Because you watched a video', 3, '96,018', 'would you hike this?'], ['nightout.deals', 'Sponsored', 5, '3,310', 'Tickets are almost gone'], ['viral.clips.hq', 'Popular near you', 5, '1,108,225', 'part 1 of 14']];
 const HEART = '<path d="M12 20S3.5 14.8 3.5 9A4.4 4.4 0 0 1 12 7.2 4.4 4.4 0 0 1 20.5 9C20.5 14.8 12 20 12 20z"/>', ICONS = [HEART, '<path d="M20 12a8 8 0 1 0-3.3 6.5L20.5 19.5 19.5 16A8 8 0 0 0 20 12z"/>', '<path d="M21 4 3 10l7.5 3.5L14 21z M21 4 10.5 13.5"/>', '<path d="M6 4h12v16l-6-5-6 5z"/>'], TABS = ['<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>', '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>', '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/>', '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="m10 9 5 3-5 3z"/>', '<circle cx="12" cy="9" r="4"/><path d="M5 20q7-9 14 0"/>'];
 const face = n => el('span', { className: 'face' }, svg('0 0 100 100', SCENES[n]));
-const PICKS = [['Local news', 'City council votes on the new bus lanes', 'Two routes would run every ten minutes from spring.'], ['A favorite writer', 'What I learned from a year of long walks', 'Mostly that the phone can stay at home.'], ['A science magazine', 'A comet visible this week', 'Look west just after sunset, no telescope needed.'], ['A podcast', 'Episode 12: The history of the pencil', '34 minutes.'], ['A museum', 'Free Friday nights return in January', 'Doors stay open until nine.']];
+const PICKS = [['Local news', 'City council votes on the new bus lanes', 'Buses every ten minutes, starting this spring.'], ['A favorite writer', 'What I learned from a year of long walks', 'Mostly that my phone can stay home.'], ['A science magazine', 'A comet visible this week', 'Look west after sunset. You won\'t need a telescope.'], ['A podcast', 'Episode 12: The history of the pencil', '34 minutes.'], ['A museum', 'Free Friday nights return in January', 'Open till nine.']];
 let made = 0, seen = 0, ads = 0, others = 0;
 const box = $('#endless'), brief = $('#mini-list');
 function stories() { return el('div', { className: 'stories' }, ...['maya_r', 'nightout', 'peak', 'pups', 'glow'].map((n, i) => el('span', {}, face([1, 5, 3, 4, 2][i]), el('small', { textContent: n })))); }
@@ -28,7 +28,7 @@ function more() {
 const put = (id, v) => { $(id).textContent = v; };
 const watch = new IntersectionObserver(list => {
   for (const e of list) if (e.isIntersecting) { watch.unobserve(e.target); seen++; const why = e.target.dataset.why; if (why === 'Sponsored') ads++; if (why) others++; }
-  put('#t-seen', seen); put('#t-ads', ads); put('#t-other', others); put('#t-end', seen < 6 ? 'Keep going' : seen < 12 ? 'Not yet' : 'Never');
+  put('#t-seen', seen); put('#t-ads', ads); put('#t-other', others); put('#t-end', seen < 6 ? 'Keep going' : seen < 12 ? 'Not yet' : 'Nope');
 }, { root: box, threshold: 0.35 });
 box.addEventListener('scroll', () => { if (box.scrollHeight - box.scrollTop - box.clientHeight < 1200) more(); }, { passive: true });
 $('#fake-tabs').append(...TABS.map(t => svg('0 0 24 24', t)));

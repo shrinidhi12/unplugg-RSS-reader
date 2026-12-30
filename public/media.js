@@ -20,8 +20,8 @@ export function playAudio(p) {
   }
 }
 au.ontimeupdate = () => { if (Math.abs(au.currentTime - last) > 5) { last = au.currentTime; keep(last); } };
-au.onended = () => { keep(0); $('#au-note').textContent = "That's the end of the episode."; };
-au.onerror = () => { if (now) $('#au-note').textContent = 'This audio could not be played.'; };
+au.onended = () => { keep(0); $('#au-note').textContent = "That's the end of that one."; };
+au.onerror = () => { if (now) $('#au-note').textContent = "This one won't play, sorry."; };
 $('#au-back').onclick = () => { au.currentTime -= 15; }; $('#au-fwd').onclick = () => { au.currentTime += 30; };
 $('#au-speed').onchange = e => { au.playbackRate = +e.target.value; };
 $('#au-close').onclick = () => { keep(au.currentTime); now = null; au.pause(); au.removeAttribute('src'); au.load(); $('#audio').hidden = true; };

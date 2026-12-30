@@ -15,10 +15,10 @@ const ID = 1;
 window.Shell = {
   async remind(time) {
     const [hour, minute] = time.split(':').map(Number), ok = await LocalNotifications.requestPermissions();
-    if (ok.display !== 'granted') return "Notifications are off for this app. Turn them on in your phone's settings.";
+    if (ok.display !== 'granted') return "Notifications are off. You can turn them on in your phone's settings.";
     await LocalNotifications.cancel({ notifications: [{ id: ID }] }).catch(() => {});
-    await LocalNotifications.schedule({ notifications: [{ id: ID, title: 'Your brief is ready', body: 'A few minutes, then you are done for the day.', schedule: { on: { hour, minute }, repeats: true } }] });
-    return 'Done. One reminder a day, and nothing else.';
+    await LocalNotifications.schedule({ notifications: [{ id: ID, title: 'Your brief is ready', body: 'Have a quick read, then get on with your day.', schedule: { on: { hour, minute }, repeats: true } }] });
+    return "Done! We'll nudge you once a day.";
   },
   async forget() { await LocalNotifications.cancel({ notifications: [{ id: ID }] }).catch(() => {}); await Preferences.remove({ key: 'copy' }); },
   async share(name, text) { const { uri } = await Filesystem.writeFile({ path: name, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 }); await Share.share({ title: name, files: [uri] }).catch(() => {}); },

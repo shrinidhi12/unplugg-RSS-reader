@@ -64,9 +64,9 @@ export async function readZip(blob) {
   const tail = await view(tailStart, blob.size);
   let e = tail.byteLength - 22;
   while (e >= 0 && tail.getUint32(e, true) !== 0x06054b50) e--;
-  if (e < 0) throw new Error('This ZIP file looks incomplete. Try downloading it again.');
+  if (e < 0) throw new Error('That ZIP looks incomplete. Try downloading it again');
   const size = tail.getUint32(e + 12, true), start = tail.getUint32(e + 16, true);
-  if (start === 0xffffffff) throw new Error('This ZIP is too large to read here. Request a new export with only "Followers and following", or unzip it and drop in the following file.');
+  if (start === 0xffffffff) throw new Error('That ZIP is too big for us. Ask for a new one with only "Followers and following" ticked');
   const dir = await view(start, start + size), dec = new TextDecoder();
   const files = [];
   for (let p = 0; p + 46 <= dir.byteLength && dir.getUint32(p, true) === 0x02014b50;) {

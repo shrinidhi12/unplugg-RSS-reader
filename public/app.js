@@ -17,7 +17,7 @@ const $ = s => document.querySelector(s);
 const el = (t, props = {}, ...kids) => { const e = Object.assign(document.createElement(t), props); e.append(...kids.filter(k => k != null)); return e; };
 const many = (n, s, p = s + 's') => `${n.toLocaleString()} ${n === 1 ? s : p}`;
 const DAY = 864e5;
-const ago = t => { if (!t) return 'no dates given'; const d = Math.floor((Date.now() - t) / DAY); return d < 1 ? 'posted today' : d < 60 ? `last post ${many(d, 'day')} ago` : `last post ${new Date(t).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}`; };
+const ago = t => { if (!t) return 'no dates'; const d = Math.floor((Date.now() - t) / DAY); return d < 1 ? 'posted today' : d < 60 ? `last post ${many(d, 'day')} ago` : `last post ${new Date(t).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}`; };
 const when = t => !t ? 'recently' : Date.now() - t < DAY ? new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : new Date(t).toLocaleDateString(undefined, Date.now() - t < 6 * DAY ? { weekday: 'long' } : { month: 'long', day: 'numeric' });
 async function pool(list, n, fn) { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < list.length) await fn(list[i++]); })); }
 const call = async (path, body) => {
@@ -26,9 +26,9 @@ const call = async (path, body) => {
     const r = await fetch(SITE + '/api/' + path + fresh, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
     if (r.status === 429 && tries < 4) { await new Promise(z => setTimeout(z, 20000)); continue; }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || j.error) throw new Error(j.error || 'Something went wrong');
+    if (!r.ok || j.error) throw new Error(j.error || 'Something broke');
     // A cache once answered with another source's stories. Never show those: ask again, past the cache.
-    if (JSON.stringify(j.asked) !== asked) { if (fresh) throw new Error('The answer was for another source'); fresh = '&fresh=' + Date.now(); continue; }
+    if (JSON.stringify(j.asked) !== asked) { if (fresh) throw new Error('We got mixed up'); fresh = '&fresh=' + Date.now(); continue; }
     return j;
   }
 };
@@ -78,8 +78,8 @@ $('#shots').onchange = async e => {
   try {
     const names = await namesFromImages(files, tell);
     if (names.length) $('#names').value = [...new Set([...namesFromText($('#names').value), ...names])].join(', ');
-    tell(names.length ? `Read ${many(names.length, 'name')} from ${many(files.length, 'screenshot')}. Fix any that look wrong, or add more.` : 'No account names could be read. Use a screenshot of the Following list itself.');
-  } catch (x) { tell('Could not read that image: ' + x.message + '.'); } finally { $('#shots').disabled = false; countPicks(); }
+    tell(names.length ? `Read ${many(names.length, 'name')} from ${many(files.length, 'screenshot')}. Give them a quick check, screenshots aren't perfect.` : "We couldn't find any names in there. Try a screenshot of your Following list.");
+  } catch (x) { tell("We couldn't read that one: " + x.message + '.'); } finally { $('#shots').disabled = false; countPicks(); }
 };
 $('.to-names').onclick = () => { $('#more').open = true; };
 const drop = $('#drop');
@@ -92,25 +92,25 @@ async function take(files) {
   if (/\.(opml|xml)$/i.test(files[0].name)) {
     const doc = new DOMParser().parseFromString(await files[0].text(), 'text/xml');
     const list = tidy([...doc.querySelectorAll('outline[xmlUrl]')].map(o => ({ url: o.getAttribute('xmlUrl'), name: o.getAttribute('title') || o.getAttribute('text'), site: o.getAttribute('htmlUrl') })));
-    if (list.length) { db.addSources(list); go('brief'); } else fail('There are no feeds in that OPML file.');
+    if (list.length) { db.addSources(list); go('brief'); } else fail("We couldn't find any feeds in that file.");
     return;
   }
   run(() => readFiles(files));
 }
 const say = t => { $('#status').textContent = t; };
 const progress = (v, max) => { const b = $('#bar'); b.hidden = v === null; if (v !== null) { b.max = max || 1; b.value = v; } };
-function fail(t) { found = found.length ? found : [{}]; go('work'); $('#work-title').textContent = 'That did not work'; $('#results').hidden = true; progress(null); say(t); found = []; }
+function fail(t) { found = found.length ? found : [{}]; go('work'); $('#work-title').textContent = "Well, that didn't work"; $('#results').hidden = true; progress(null); say(t); found = []; }
 
 // Tapping goes straight to the brief. An export can hold hundreds of accounts, so it gets a review first.
 async function run(getAccounts, picked) {
   if (busy) return;
   busy = true; found = []; noFeed = []; unknown = [];
-  $('#work-title').textContent = 'Finding your sources'; $('#results').hidden = true; progress(0, 1); say(picked ? '' : 'Reading your file.'); go('work');
+  $('#work-title').textContent = 'Looking them up'; $('#results').hidden = true; progress(0, 1); say(picked ? '' : 'Reading your file...'); go('work');
   try {
     const accounts = await getAccounts();
-    if (!accounts.length && !picked?.length) return fail('There is no list of followed accounts in that file. For Instagram, the export must include "Followers and following". For TikTok, choose all data.');
+    if (!accounts.length && !picked?.length) return fail('We couldn\'t find who you follow in that file. On Instagram, make sure you ticked "Followers and following". On TikTok, ask for all your data.');
     const matches = [...(picked || [])]; let done = 0;
-    if (accounts.length) say(`Checking which of ${many(accounts.length, 'account')} are organizations or public figures.`);
+    if (accounts.length) say(`Going through ${many(accounts.length, 'account')}...`);
     for (const net of ['any', 'instagram', 'tiktok']) {
       const hs = accounts.filter(a => a.net === net).map(a => a.handle);
       for (let i = 0; i < hs.length; i += 100) { const part = hs.slice(i, i + 100); matches.push(...await match(net, part)); progress(done += part.length, accounts.length); }
@@ -126,23 +126,23 @@ async function run(getAccounts, picked) {
     await pool(list, 8, async m => {
       let feeds = []; try { feeds = await find(m); } catch {}
       if (feeds.length) found.push({ ...m, feeds, pick: 0, on: !m.likely && (!feeds[0].latest || Date.now() - feeds[0].latest < 365 * DAY) }); else noFeed.push(m);
-      say(`Found ${m.name}. ${++done} of ${list.length}.`); progress(done, list.length);
+      say(`${m.name}... ${++done} of ${list.length}`); progress(done, list.length);
     });
     if (picked) {
       const missing = [...noFeed.map(m => m.name), ...unknown.map(a => '@' + a.handle)];
-      if (!found.length) return fail(`No feeds turned up for ${missing.join(', ')}. Go back and try a few others.`);
+      if (!found.length) return fail(`We couldn't find a feed for ${missing.join(', ')}. Go back and try a few others?`);
       db.set('missing', missing); db.addSources(chosen()); return location.hash === '#work' && go('brief');
     }
-    $('#work-title').textContent = 'Choose what to keep'; progress(null);
-    say(`You follow ${many(accounts.length, 'account')}. ${many(list.length, 'is an organization or public figure', 'are organizations or public figures')}, and ${found.length} of those ${found.length === 1 ? 'has' : 'have'} a working feed.`);
+    $('#work-title').textContent = 'Who makes the cut?'; progress(null);
+    say(`You follow ${many(accounts.length, 'account')}, and we found feeds for ${found.length} of them. Untick any you won't miss.`);
     $('#results').hidden = false; review();
-  } catch (e) { fail('Something went wrong: ' + e.message + '. Please try again.'); }
+  } catch (e) { fail('Something broke: ' + e.message + '. Mind trying again?'); }
   finally { busy = false; }
 }
 const accountText = m => (m.accounts || [m]).map(a => `@${a.handle}` + (a.net === 'any' ? '' : ` on ${a.net === 'tiktok' ? 'TikTok' : 'Instagram'}`)).join(', ');
 function row(m) {
   const box = el('input', { type: 'checkbox', checked: m.on, ariaLabel: 'Keep ' + m.name, onchange: () => { m.on = box.checked; countKeep(); } }), info = el('div', { className: 'meta' });
-  const describe = () => { const f = m.feeds[m.pick]; info.textContent = `${m.likely ? 'Likely match by name, please check. ' : ''}${accountText(m)}. ${VIA[f.via]}, ${ago(f.latest)}.`; };
+  const describe = () => { const f = m.feeds[m.pick]; info.textContent = `${m.likely ? 'We think this is them. ' : ''}${accountText(m)}. ${VIA[f.via]}, ${ago(f.latest)}.`; };
   describe();
   const body = el('div', {}, el('b', { textContent: m.name }), info);
   if (m.feeds.length > 1) {
@@ -155,10 +155,10 @@ function countKeep() { const n = found.filter(m => m.on).length; $('#save').text
 function addressRow(m, label, list) {
   const input = el('input', { type: 'text', required: true, placeholder: 'Website address', ariaLabel: 'Website for ' + label }), msg = el('span', { className: 'meta' }), btn = el('button', { textContent: 'Find feed' });
   return el('li', {}, el('span', { textContent: label }), el('form', { onsubmit: async e => {
-    e.preventDefault(); btn.disabled = true; msg.textContent = 'Looking.';
+    e.preventDefault(); btn.disabled = true; msg.textContent = 'Looking...';
     try {
       const feeds = await lookAt(input.value);
-      if (!feeds.length) { msg.textContent = 'No feed found there.'; return; }
+      if (!feeds.length) { msg.textContent = "Couldn't find a feed there."; return; }
       list.splice(list.indexOf(m), 1); found.push({ ...m, name: m.name || feeds[0].title || m.handle, feeds, pick: 0, on: true }); review();
     } catch (x) { msg.textContent = x.message; } finally { btn.disabled = false; }
   } }, input, btn, msg));
@@ -166,17 +166,17 @@ function addressRow(m, label, list) {
 function review() {
   const by = (a, b) => (b.size || 0) - (a.size || 0), orgs = found.filter(m => !m.person).sort(by), people = found.filter(m => m.person).sort(by);
   $('#found').replaceChildren(...orgs.map(row), ...(people.length ? [el('h2', { textContent: 'Public figures' }), ...people.map(row)] : []));
-  $('#nofeed-box').hidden = !noFeed.length; $('#nofeed-box summary').textContent = `${many(noFeed.length, 'organization')} without a feed`; $('#nofeed').replaceChildren(...noFeed.map(m => addressRow(m, m.name, noFeed)));
-  $('#unknown-box').hidden = !unknown.length; $('#unknown-box summary').textContent = many(unknown.length, 'other account'); $('#unknown').replaceChildren(...unknown.map(m => addressRow(m, '@' + m.handle, unknown)));
+  $('#nofeed-box').hidden = !noFeed.length; $('#nofeed-box summary').textContent = `${noFeed.length} we couldn't find a feed for`; $('#nofeed').replaceChildren(...noFeed.map(m => addressRow(m, m.name, noFeed)));
+  $('#unknown-box').hidden = !unknown.length; $('#unknown-box summary').textContent = `${many(unknown.length, 'account')} we didn't recognize`; $('#unknown').replaceChildren(...unknown.map(m => addressRow(m, '@' + m.handle, unknown)));
   countKeep();
 }
 $('#guess').onclick = async e => {
   const b = e.target, todo = [...unknown]; b.disabled = true; let n = 0, hit = 0;
   await pool(todo, 5, async a => {
     try { const r = await call('guess', a); if (r.feeds.length) { hit++; unknown.splice(unknown.indexOf(a), 1); found.push({ ...a, name: r.feeds[0].title || a.handle, sites: [r.site], feeds: r.feeds, pick: 0, on: true }); } } catch {}
-    b.textContent = `Checked ${++n} of ${todo.length}`;
+    b.textContent = `${++n} of ${todo.length}...`;
   });
-  review(); b.disabled = false; b.textContent = `Found ${hit}. Look again`;
+  review(); b.disabled = false; b.textContent = `Found ${hit}. Try again?`;
 };
 const chosen = () => found.filter(m => m.on !== false || m.label).map(m => ({ url: m.feeds[m.pick].url, name: m.label || m.name, site: m.sites?.[0] || '', via: m.feeds[m.pick].via }));
 $('#save').onclick = () => { db.set('missing', []); db.addSources(chosen()); go('brief'); };
@@ -194,7 +194,7 @@ function getPosts(tell) {
     await pool(list, 12, async s => {
       try { (await call('posts?url=' + encodeURIComponent(s.url))).items.forEach((it, rank) => { if (it.date) items.push({ ...it, title: clean(it.title, s.name), rank, source: s.name, feed: s.url, via: s.via }); }); }
       catch (e) { bad[s.url] = e.message; }
-      tell(`Reading ${++n} of ${many(list.length, 'source')}.`);
+      tell(`Checking your sources, ${++n} of ${list.length}...`);
     });
     const mine = new Set(db.sources.map(s => s.url)); posts = items.filter(i => mine.has(i.feed)).sort((a, b) => b.date - a.date); postsFor = db.sources.map(s => s.url).join(); errors = bad; return posts;
   })().finally(() => { loading = null; });
@@ -233,11 +233,11 @@ async function openStory(p, after) {
   if (!d.open) d.showModal(); d.scrollTop = 0;
   if (type !== 'text' || platform || mail || (p.body || []).join(' ').length > 1800) return;
   // The feed holds only an excerpt, so fetch the story from the publisher's page.
-  if (!p.body) note('Getting the full story.');
+  if (!p.body) note('Grabbing the full story...');
   let r; try { r = articles.get(p.link) || await call('read?url=' + encodeURIComponent(p.link)); articles.set(p.link, r); } catch { r = {}; }
   if (mine !== opened) return;
   if ((r.body || []).join(' ').length > (p.body || []).join(' ').length) { fill(r.body); note(''); if (r.by) $('#r-meta').textContent += `. ${/^by /i.test(r.by) ? r.by : 'By ' + r.by}`; }
-  else note(p.body ? '' : r.paid ? `${p.source} asks for a subscription to read this one.` : `${p.source} doesn't let other apps show the full story. This is the summary it shares.`);
+  else note(p.body ? '' : r.paid ? `You'll need a ${p.source} subscription for the rest.` : `This is all ${p.source} shares. The rest is on their site.`);
 }
 $('#r-close').onclick = () => $('#reader').close();
 
@@ -246,17 +246,17 @@ async function openBrief() {
   const key = editionKey(), tell = t => { $('#brief-lead').textContent = t; };
   $('#brief-date').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
   if (db.edition?.key !== key) {
-    $('#brief-list').replaceChildren(); $('#fin').hidden = true; tell('Making your brief.');
+    $('#brief-list').replaceChildren(); $('#fin').hidden = true; tell('Making your brief...');
     const all = await getPosts(tell);
     if (db.edition?.key !== key) {
       const items = buildBrief({ posts: all, sources: db.sources, size: db.settings.size, last: db.edition?.at || 0, words: db.settings.words, shown: db.shown });
-      if (!items.length) { tell(all.length ? 'Nothing new from your sources. Enjoy the quiet.' : 'None of your sources answered. Check your connection and reload the page.'); $('#fin').hidden = !all.length; return; }
+      if (!items.length) { tell(all.length ? 'Nothing new today. Enjoy the quiet.' : "We couldn't reach any of your sources. Check your internet and reload?"); $('#fin').hidden = !all.length; return; }
       const shown = { ...db.shown }; for (const i of items) shown[i.feed] = Date.now(); for (const f of new Set(items.map(i => i.feed))) db.count(f, 'shown');
       try { db.set('edition', { key, at: Date.now(), items }); db.set('shown', shown); } catch { db.edition = { key, at: Date.now(), items }; }
     }
   } else if (db.edition.done && !again) return go('off');
   const items = db.edition.items;
-  tell(`${many(items.length, 'story', 'stories')}, about ${many(minutes(items), 'minute')} to skim.` + (db.missing.length ? ` No feed was found for ${db.missing.join(', ')}.` : ''));
+  tell(`${many(items.length, 'story', 'stories')}, about ${many(minutes(items), 'minute')}.` + (db.missing.length ? ` We couldn't find a feed for ${db.missing.join(', ')}.` : ''));
   $('#brief-list').replaceChildren(...items.map(i => article(i, i.why))); $('#fin').hidden = false;
 }
 let again = false;
@@ -283,58 +283,58 @@ function listAll() {
     if (!fold || n <= 3) out.push(article(p));
     if (fold && n === 3 && total.get(k) > 3) out.push(el('button', { className: 'link', textContent: `${total.get(k) - 3} more from ${p.source}`, onclick: () => { unfolded.add(k); listAll(); } }));
   }
-  out.push(el('h2', { textContent: list.length ? 'The end.' : 'Nothing here.' })); $('#posts').replaceChildren(...out);
+  out.push(el('h2', { textContent: list.length ? 'The end.' : 'Nothing here' })); $('#posts').replaceChildren(...out);
 }
 $('#q').oninput = $('#source').onchange = listAll;
 
-function openSaved() { $('#saved-list').replaceChildren(...(db.saved.length ? db.saved.map(p => article(p)) : [el('p', { className: 'lead', textContent: 'Tap Save on any story to keep it here for later.' })])); }
+function openSaved() { $('#saved-list').replaceChildren(...(db.saved.length ? db.saved.map(p => article(p)) : [el('p', { className: 'lead', textContent: 'Nothing saved yet. Hit Save on a story and it\'ll wait for you here.' })])); }
 
 // --- Writers, beats and newsletters
 const follows = u => db.sources.some(s => s.url === u);
 function addOne(url, name) { db.addSources([{ url, name, via: 'website' }]); $('nav').hidden = false; followCount(); }
-function followCount() { const n = db.sources.length; $('#follow-count').textContent = n ? `You follow ${many(n, 'source')}` : ''; }
+function followCount() { const n = db.sources.length; $('#follow-count').textContent = n ? `Following ${n}` : ''; }
 const pubNow = () => PUBS.find(p => p.id === $('#pub').value) || PUBS[0];
 $('#pub').append(...PUBS.map(p => el('option', { value: p.id, textContent: p.name }))); $('#pub').onchange = openFollow;
 function openFollow() {
-  const p = pubNow(); $('#wr').hidden = !p.writer; $('#wr-status').textContent = p.writer ? '' : `${p.name} has no feeds for single writers.`;
+  const p = pubNow(); $('#wr').hidden = !p.writer; $('#wr-status').textContent = p.writer ? '' : `${p.name} doesn't do feeds for single writers, sorry.`;
   $('#beats').replaceChildren(...p.beats.map(b => el('label', {}, el('input', { type: 'checkbox', checked: follows(b.url), onchange: e => { if (e.target.checked) addOne(b.url, `${p.name}, ${b.name}`); else { db.setSources(db.sources.filter(s => s.url !== b.url)); if (db.edition && !db.edition.done) db.set('edition', null); $('nav').hidden = !db.sources.length; followCount(); } } }), b.name)));
   followCount(); showMail();
 }
 async function tryFollow(form, input, status, plan, none) {
   const b = form.querySelector('button'), tell = t => { status.textContent = t; }, want = plan(input.value); if (!want) return tell(none);
-  if (follows(want.url)) return tell('You already follow that one.');
-  b.disabled = true; tell('Looking for the feed.');
+  if (follows(want.url)) return tell('You already follow that one!');
+  b.disabled = true; tell('Looking...');
   try {
     const r = await call('posts?url=' + encodeURIComponent(want.url)); if (!r.items.length) return tell(none);
     const last = Math.max(...r.items.map(i => i.date || 0)), name = want.name(r);
-    if (last && Date.now() - last > 365 * DAY) return tell(`${name} stopped posting to its feed (${ago(last)}), so it wasn't added. New issues may only go out by email.`);
+    if (last && Date.now() - last > 365 * DAY) return tell(`${name} looks abandoned (${ago(last)}), so we skipped it. They might only send by email now.`);
     addOne(want.url, name); input.value = '';
-    tell(`Added ${name}, ${ago(last || null)}. Latest: ${r.items[0].title}`);
-  } catch (e) { tell(/error 404/.test(e.message) ? none : `${e.message}. Please try again later.`); } finally { b.disabled = false; }
+    tell(`Got it, you're following ${name}. Their latest: ${r.items[0].title}`);
+  } catch (e) { tell(/error 404/.test(e.message) ? none : `${e.message}. Try again in a bit?`); } finally { b.disabled = false; }
 }
-$('#wr').onsubmit = e => { e.preventDefault(); const typed = $('#wr-name').value.trim(); return tryFollow(e.target, $('#wr-name'), $('#wr-status'), t => { const w = writerFeed(pubNow(), t); if (!w) return null; const who = /[/.]\w+\//.test(typed) ? /([\w-]+)\/?$/.exec(typed.replace(/[?#].*$/, ''))[1].replace(/-/g, ' ') : typed.replace(/^by\s+/i, ''); return { url: w.url, name: r => who !== typed && !who.includes(' ') && r.title ? r.title.replace(/\s*\|\s*/, ', ') : `${who.replace(/(^|\s)\p{Ll}/gu, c => c.toUpperCase())}, ${w.pub.name}` }; }, `No feed found for that writer. Check the spelling, or paste the address of their page at ${pubNow().name}.`); };
+$('#wr').onsubmit = e => { e.preventDefault(); const typed = $('#wr-name').value.trim(); return tryFollow(e.target, $('#wr-name'), $('#wr-status'), t => { const w = writerFeed(pubNow(), t); if (!w) return null; const who = /[/.]\w+\//.test(typed) ? /([\w-]+)\/?$/.exec(typed.replace(/[?#].*$/, ''))[1].replace(/-/g, ' ') : typed.replace(/^by\s+/i, ''); return { url: w.url, name: r => who !== typed && !who.includes(' ') && r.title ? r.title.replace(/\s*\|\s*/, ', ') : `${who.replace(/(^|\s)\p{Ll}/gu, c => c.toUpperCase())}, ${w.pub.name}` }; }, `We couldn't find them. Check the spelling, or paste a link to their page at ${pubNow().name}.`); };
 $('#nl').onsubmit = async e => {
   e.preventDefault(); const form = e.target, i = $('#nl-name'), t = i.value.trim(), tell = x => { $('#nl-status').textContent = x; }, b = form.querySelector('button');
   // Any page of a newsletter will do, a single issue included: most name their feed in the page. A bare name is tried on Substack.
   let f = null;
-  if (/\.[a-z]{2,}(\/|$)/i.test(t) && !/substack\.com\/@/i.test(t)) { b.disabled = true; tell('Looking for the feed.'); try { f = (await lookAt(t))[0]; } catch {} b.disabled = false; }
+  if (/\.[a-z]{2,}(\/|$)/i.test(t) && !/substack\.com\/@/i.test(t)) { b.disabled = true; tell('Looking...'); try { f = (await lookAt(t))[0]; } catch {} b.disabled = false; }
   const url = f?.url || newsletterFeed(t);
-  return tryFollow(form, i, $('#nl-status'), () => url && { url, name: r => r.title || f?.title || t }, 'No feed found for that newsletter. Paste the address of one of its issues on the web. Some newsletters only exist as email.' + (mailOn ? ' For those, use a private address below.' : ' Those cannot be added yet.'));
+  return tryFollow(form, i, $('#nl-status'), () => url && { url, name: r => r.title || f?.title || t }, "We couldn't find that one. Try pasting a link to one of its issues." + (mailOn ? ' If it only comes by email, see below.' : " If it only comes by email, we can't add it yet."));
 };
 
 // --- Sources and settings
 function openSources() {
   const now = Date.now(), upd = (x, c) => { db.setSources(db.sources.map(y => y.url === x.url ? { ...y, ...c } : y)); openSources(); };
   $('#subs').replaceChildren(...db.sources.map(x => el('li', {},
-    el('div', {}, el('b', { textContent: x.name }), el('div', { className: 'meta', textContent: VIA[x.via] + (x.pin ? ', must-read' : '') + (x.mute > now ? `, muted until ${new Date(x.mute).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : '') + (errors[x.url] ? `. Not answering: ${errors[x.url]}` : '') })),
+    el('div', {}, el('b', { textContent: x.name }), el('div', { className: 'meta', textContent: VIA[x.via] + (x.pin ? ', must-read' : '') + (x.mute > now ? `, muted until ${new Date(x.mute).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : '') + (errors[x.url] ? `. Having trouble: ${errors[x.url]}` : '') })),
     el('div', {}, el('button', { className: 'link', textContent: x.pin ? 'Unpin' : 'Must-read', ariaLabel: (x.pin ? 'Unpin ' : 'Make a must-read: ') + x.name, onclick: () => upd(x, { pin: !x.pin }) }),
       el('button', { className: 'link', textContent: x.mute > now ? 'Unmute' : 'Mute a week', ariaLabel: (x.mute > now ? 'Unmute ' : 'Mute for a week: ') + x.name, onclick: () => upd(x, { mute: x.mute > now ? 0 : now + 7 * DAY }) }),
       el('button', { className: 'link', textContent: 'Remove', ariaLabel: 'Remove ' + x.name, onclick: () => { db.setSources(db.sources.filter(y => y.url !== x.url)); $('nav').hidden = !db.sources.length; openSources(); } })))));
   $('#size').value = db.settings.size; $('#words').value = db.settings.words.join(', '); showSync(); showDigest();
 }
 $('#add').onsubmit = async e => {
-  e.preventDefault(); const i = $('#add-url'), b = e.target.querySelector('button'), tell = t => { $('#add-status').textContent = t; }; b.disabled = true; tell('Looking for a feed.');
-  try { const f = (await lookAt(i.value))[0]; if (!f) return tell('No feed found at that address.'); db.addSources([{ url: f.url, name: f.title || f.url, via: f.via }]); i.value = ''; tell(`Added ${f.title || f.url}.`); $('nav').hidden = false; openSources(); }
+  e.preventDefault(); const i = $('#add-url'), b = e.target.querySelector('button'), tell = t => { $('#add-status').textContent = t; }; b.disabled = true; tell('Looking...');
+  try { const f = (await lookAt(i.value))[0]; if (!f) return tell("We couldn't find a feed there."); db.addSources([{ url: f.url, name: f.title || f.url, via: f.via }]); i.value = ''; tell(`Got it, you're following ${f.title || f.url}.`); $('nav').hidden = false; openSources(); }
   catch (x) { tell(x.message + '.'); } finally { b.disabled = false; }
 };
 const settings = c => { db.set('settings', { ...db.settings, ...c }); if (db.edition && !db.edition.done) db.set('edition', null); };
@@ -342,7 +342,7 @@ $('#size').onchange = e => settings({ size: +e.target.value });
 $('#words').onchange = e => settings({ words: e.target.value.toLowerCase().split(',').map(w => w.trim()).filter(Boolean) });
 const file = (name, type, text) => { if (globalThis.Shell) return Shell.share(name, text); const a = el('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
 async function remind(e) {
-  if (globalThis.Shell) { const b = e.target; b.textContent = await Shell.remind($('#time').value || '08:00').catch(() => 'The reminder could not be set.'); return; }
+  if (globalThis.Shell) { const b = e.target; b.textContent = await Shell.remind($('#time').value || '08:00').catch(() => "That didn't work. Try again?"); return; }
   const t = ($('#time').value || '08:00').replace(':', '') + '00', d = new Date(Date.now() + DAY), day = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`, stamp = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
   file('daily-brief.ics', 'text/calendar', ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Unplugg Feeds//EN', 'BEGIN:VEVENT', `UID:${crypto.randomUUID()}`, `DTSTAMP:${stamp}`, `DTSTART:${day}T${t}`, 'DURATION:PT10M', 'RRULE:FREQ=DAILY', 'SUMMARY:Read my daily brief', `URL:${location.origin}`, `DESCRIPTION:${location.origin}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT0M', 'DESCRIPTION:Read my daily brief', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n'));
 }
@@ -354,16 +354,16 @@ $('#opml').onclick = () => {
 };
 $('#link').onclick = async e => {
   const u = (SITE || location.origin) + '/#feed=' + await pack(db.sources), b = e.target;
-  try { await navigator.clipboard.writeText(u); b.textContent = 'Link copied'; setTimeout(() => { b.textContent = 'Copy link to my sources'; }, 2500); } catch { prompt('Copy this link', u); }
+  try { await navigator.clipboard.writeText(u); b.textContent = 'Link copied'; setTimeout(() => { b.textContent = 'Copy a link to my list'; }, 2500); } catch { prompt('Copy this link', u); }
 };
 let sure = 0;
-$('#wipe').onclick = async e => { if (Date.now() - sure > 5000) { sure = Date.now(); e.target.textContent = 'Tap again to delete everything'; setTimeout(() => { e.target.textContent = 'Delete everything'; }, 5000); return; } const alone = !sync.on(); await Promise.allSettled(alone ? [db.mailbox && closeBox(SITE, db.mailbox), db.digest && ask(SITE, 'digest', 'DELETE', db.digest.token)] : []); sync.stop(); await globalThis.Shell?.forget(); localStorage.clear(); location.href = '/'; };
+$('#wipe').onclick = async e => { if (Date.now() - sure > 5000) { sure = Date.now(); e.target.textContent = 'Sure? Tap again'; setTimeout(() => { e.target.textContent = 'Delete everything'; }, 5000); return; } const alone = !sync.on(); await Promise.allSettled(alone ? [db.mailbox && closeBox(SITE, db.mailbox), db.digest && ask(SITE, 'digest', 'DELETE', db.digest.token)] : []); sync.stop(); await globalThis.Shell?.forget(); localStorage.clear(); location.href = '/'; };
 // A copied link keeps the list after the #, so it is never sent to the server.
 async function openShared(t) {
   history.replaceState(null, '', '/'); route();
   let list = []; try { list = await unpack(t); } catch {}
   const box = $('#shared'); box.hidden = false; $('#shared-add').hidden = !list.length;
-  box.querySelector('p').textContent = list.length ? `This link holds ${many(list.length, 'source')}: ${list.slice(0, 6).map(s => s.name).join(', ')}${list.length > 6 ? ' and more' : ''}.` : 'This link is damaged. Ask for a new one.';
+  box.querySelector('p').textContent = list.length ? `Someone sent you ${many(list.length, 'source')}: ${list.slice(0, 6).map(s => s.name).join(', ')}${list.length > 6 ? ' and more' : ''}.` : 'This link is broken. Ask them for a new one?';
   $('#shared-add').onclick = () => { db.addSources(list); box.hidden = true; go('brief'); };
   $('#shared-no').onclick = () => { box.hidden = true; };
 }
@@ -379,18 +379,18 @@ db.changed = () => { sync.later(); digestLater(); };
 const syncLink = () => `${HOME}/#sync=${sync.secret()}`;
 function showSync() {
   const on = sync.on(), s = sync.state(); $('#sync-off').hidden = on; $('#sync-on').hidden = !on;
-  $('#sync-status').textContent = s.error || (on ? s.at ? `Last synced ${new Date(s.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}.` : 'Syncing.' : '');
+  $('#sync-status').textContent = s.error || (on ? s.at ? `Last synced ${new Date(s.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}.` : 'Syncing...' : '');
   if (on && $('#sync-qr').dataset.for !== sync.secret()) { const q = qrcode(0, 'M'); q.addData(syncLink()); q.make(); $('#sync-qr').replaceChildren(new DOMParser().parseFromString(q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }), 'image/svg+xml').documentElement); $('#sync-qr').dataset.for = sync.secret(); }
 }
 $('#sync-start').onclick = () => sync.start(newSecret());
-$('#sync-join').onsubmit = async e => { e.preventDefault(); const s = readSecret($('#sync-code').value); if (!s) { $('#sync-status').textContent = 'That is not a sync link. Copy it from Sources on your other device.'; return; } $('#sync-code').value = ''; document.activeElement?.blur(); await sync.start(s); openSources(); };
+$('#sync-join').onsubmit = async e => { e.preventDefault(); const s = readSecret($('#sync-code').value); if (!s) { $('#sync-status').textContent = "That doesn't look like a sync link. You'll find it under Sources on your other device."; return; } $('#sync-code').value = ''; document.activeElement?.blur(); await sync.start(s); openSources(); };
 $('#sync-link').onclick = async e => { const b = e.target; try { await navigator.clipboard.writeText(syncLink()); b.textContent = 'Link copied'; setTimeout(() => { b.textContent = 'Copy sync link'; }, 2500); } catch { prompt('Copy this link', syncLink()); } };
-$('#sync-stop').onclick = () => { sync.stop(); $('#sync-status').textContent = 'This device no longer syncs. Your sources are still here.'; };
+$('#sync-stop').onclick = () => { sync.stop(); $('#sync-status').textContent = 'Okay, this device is on its own now. Your list is still here.'; };
 let sureSync = 0;
-$('#sync-erase').onclick = async e => { const b = e.target; if (Date.now() - sureSync > 5000) { sureSync = Date.now(); b.textContent = 'Tap again to delete it'; setTimeout(() => { b.textContent = 'Delete the synced copy'; }, 5000); return; } try { await sync.erase(); $('#sync-status').textContent = 'The synced copy is deleted. Each device keeps its own list.'; } catch (x) { $('#sync-status').textContent = x.message + '. Nothing was deleted.'; } };
+$('#sync-erase').onclick = async e => { const b = e.target; if (Date.now() - sureSync > 5000) { sureSync = Date.now(); b.textContent = 'Sure? Tap again'; setTimeout(() => { b.textContent = 'Delete the synced copy'; }, 5000); return; } try { await sync.erase(); $('#sync-status').textContent = 'Deleted. Each device keeps its own list.'; } catch (x) { $('#sync-status').textContent = x.message + '. Nothing got deleted.'; } };
 function openInvite(h) {
   const s = readSecret('#' + h); history.replaceState(null, '', '/'); route(); const box = $('#shared'), yes = $('#shared-add'); box.hidden = false; yes.hidden = !s; yes.textContent = 'Sync this device';
-  box.querySelector('p').textContent = !s ? 'This sync link is damaged. Copy it again from your other device.' : s === sync.secret() ? 'This device already syncs with that link.' : `Sync this device with your other one?${db.sources.length ? ' The sources on both will be combined.' : ''}${sync.on() ? ' It will stop syncing with its current link.' : ''}`;
+  box.querySelector('p').textContent = !s ? 'This sync link is broken. Copy it again from your other device?' : s === sync.secret() ? "You're already synced with that one." : `Sync this device with your other one?${db.sources.length ? " We'll combine the two lists." : ''}${sync.on() ? " It'll stop syncing with the old link." : ''}`;
   if (s && s === sync.secret()) yes.hidden = true;
   yes.onclick = async () => { yes.disabled = true; await sync.start(s); yes.disabled = false; box.querySelector('p').textContent = sync.state().error; box.hidden = !sync.state().error; go(db.sources.length ? 'brief' : 'welcome'); };
   $('#shared-no').onclick = () => { box.hidden = true; };
@@ -398,18 +398,18 @@ function openInvite(h) {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync.now(); }); addEventListener('online', () => sync.now());
 
 // --- Trimming a long list
-const TRIM = { quiet: 'Gone quiet', unopened: 'You never open these', echo: 'You hear it elsewhere', loud: 'Very busy', keep: 'Everything else' };
+const TRIM = { quiet: 'Gone quiet', unopened: 'You never open these', echo: 'You get this news elsewhere', loud: 'These post a lot', keep: 'Everyone else' };
 let dropped = null;
 async function openTrim() {
   const lead = $('#trim-lead'), box = $('#trim-list'); box.replaceChildren(); $('#trim-undo').hidden = !dropped; $('#trim-quick').hidden = true;
-  if (!db.sources.length) { lead.textContent = 'You have no sources yet.'; trimCount(); return; }
+  if (!db.sources.length) { lead.textContent = "You're not following anyone yet."; trimCount(); return; }
   const all = await getPosts(t => { lead.textContent = t; }), advice = trimAdvice({ posts: all, sources: db.sources, errors, stats: db.stats });
   if (current() !== 'trim') return;
   const week = Math.round(advice.reduce((n, a) => n + a.day, 0) * 7), n = db.sources.length;
-  lead.textContent = `You follow ${many(n, 'source')}. Together they post about ${many(week, 'story', 'stories')} a week, and your brief shows up to ${db.settings.size * 7}.`;
+  lead.textContent = `Your ${many(n, 'source')} put out about ${many(week, 'story', 'stories')} a week. You'll see ${db.settings.size * 7} at most. Anyone you could live without?`;
   box.replaceChildren(...Object.entries(TRIM).flatMap(([g, title]) => { const list = advice.filter(a => a.group === g).sort((a, b) => a.score - b.score); return !list.length ? [] : [el('h2', { textContent: title }), ...list.map(a => el('label', { className: 'trim' }, el('input', { type: 'checkbox', value: a.source.url, onchange: trimCount }), el('span', {}, el('b', { textContent: a.source.name }), el('span', { className: 'meta', textContent: a.why || (a.source.pin ? 'Must-read' : a.day < 1 ? `About ${many(Math.max(1, Math.round(a.day * 7)), 'post')} a week` : `About ${many(Math.round(a.day), 'post')} a day`) }))))]; }));
   $('#trim-quick').hidden = n <= 5; for (const o of $('#trim-n').options) o.hidden = o.disabled = +o.value >= n; if ($('#trim-n').selectedOptions[0]?.disabled) $('#trim-n').value = '5';
-  $('#trim-go').onclick = () => { const out = shortlist(advice, +$('#trim-n').value); for (const c of box.querySelectorAll('input')) c.checked = out.has(c.value); trimCount(); $('#trim-note').textContent = 'Untick any you want to keep.'; };
+  $('#trim-go').onclick = () => { const out = shortlist(advice, +$('#trim-n').value); for (const c of box.querySelectorAll('input')) c.checked = out.has(c.value); trimCount(); $('#trim-note').textContent = "Untick any you'd miss."; };
   trimCount();
 }
 const ticked = () => [...document.querySelectorAll('#trim-list :checked')].map(c => c.value);
@@ -421,7 +421,7 @@ $('#trim-undo').onclick = () => { db.setSources(dropped); if (db.edition && !db.
 let mailOn = false, mailTimer, digestTimer;
 async function checkMail() {
   const box = db.mailbox, letters = await readBox(SITE, box);
-  if (!letters) { db.set('mailbox', null); $('#mail-status').textContent = 'Your newsletter address was turned off.'; return []; }
+  if (!letters) { db.set('mailbox', null); $('#mail-status').textContent = 'Your newsletter address is off.'; return []; }
   const fresh = [...new Map(letters.filter(l => !l.confirm && !box.seen.includes(l.from.address)).map(l => [l.from.address, l.from])).values()];
   if (fresh.length) { db.setSources([...db.sources, ...fresh.map(f => ({ url: 'mail:' + f.address, name: f.name, via: 'email' }))]); db.set('mailbox', { ...box, seen: [...new Set([...box.seen, ...fresh.map(f => f.address)])].sort() }); $('nav').hidden = false; }
   return letters;
@@ -431,18 +431,18 @@ async function showMail(look = true) {
   $('#mail-address').textContent = box.address; if (!look) return;
   try {
     const letters = await checkMail(); if (!db.mailbox) return showMail(false); followCount();
-    $('#mail-list').replaceChildren(...letters.slice(0, 5).map(l => el('li', {}, el('b', { textContent: l.from.name }), l.confirm ? ' asks you to confirm. ' : `: ${l.title} `, l.confirm && isHttp(l.confirm) ? el('a', { className: 'button', href: l.confirm, target: '_blank', rel: 'noopener noreferrer', textContent: 'Confirm sign-up' }) : el('button', { className: 'link', textContent: 'Read', onclick: () => openStory(toPost(l)) }))));
-    $('#mail-status').textContent = letters.length ? '' : 'No mail yet. A confirmation usually arrives within a minute of signing up.';
+    $('#mail-list').replaceChildren(...letters.slice(0, 5).map(l => el('li', {}, el('b', { textContent: l.from.name }), l.confirm ? ' needs you to confirm. ' : `: ${l.title} `, l.confirm && isHttp(l.confirm) ? el('a', { className: 'button', href: l.confirm, target: '_blank', rel: 'noopener noreferrer', textContent: 'Confirm sign-up' }) : el('button', { className: 'link', textContent: 'Read', onclick: () => openStory(toPost(l)) }))));
+    $('#mail-status').textContent = letters.length ? '' : 'Nothing yet. Confirmations usually show up within a minute.';
   } catch (e) { $('#mail-status').textContent = e.message + '.'; }
   mailTimer = setTimeout(() => { if (current() === 'follow' && document.visibilityState === 'visible') showMail(); }, 20000);
 }
 $('#mail-start').onclick = async e => { const b = e.target; b.disabled = true; try { db.set('mailbox', await openBox(SITE)); $('#mail-status').textContent = ''; showMail(); } catch (x) { $('#mail-status').textContent = x.message + '.'; } finally { b.disabled = false; } };
 $('#mail-copy').onclick = async e => { const b = e.target; try { await navigator.clipboard.writeText(db.mailbox.address); b.textContent = 'Address copied'; setTimeout(() => { b.textContent = 'Copy address'; }, 2500); } catch { prompt('Copy this address', db.mailbox.address); } };
-$('#mail-check').onclick = () => { $('#mail-status').textContent = 'Checking.'; showMail(); };
+$('#mail-check').onclick = () => { $('#mail-status').textContent = 'Checking...'; showMail(); };
 let sureMail = 0;
 $('#mail-stop').onclick = async e => {
-  const b = e.target; if (Date.now() - sureMail > 5000) { sureMail = Date.now(); b.textContent = 'Tap again to turn it off'; setTimeout(() => { b.textContent = 'Turn off this address'; }, 5000); return; }
-  try { await closeBox(SITE, db.mailbox); db.setSources(db.sources.filter(s => !isMail(s.url))); db.set('mailbox', null); if (db.edition && !db.edition.done) db.set('edition', null); showMail(false); followCount(); $('#mail-status').textContent = 'That address is off and its letters are deleted.'; } catch (x) { $('#mail-status').textContent = x.message + '. Nothing was changed.'; }
+  const b = e.target; if (Date.now() - sureMail > 5000) { sureMail = Date.now(); b.textContent = 'Sure? Tap again'; setTimeout(() => { b.textContent = 'Turn off this address'; }, 5000); return; }
+  try { await closeBox(SITE, db.mailbox); db.setSources(db.sources.filter(s => !isMail(s.url))); db.set('mailbox', null); if (db.edition && !db.edition.done) db.set('edition', null); showMail(false); followCount(); $('#mail-status').textContent = 'Done. That address is off and the emails are deleted.'; } catch (x) { $('#mail-status').textContent = x.message + '. Nothing changed.'; }
 };
 const hourName = h => new Date(2026, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 $('#digest-hour').append(...Array.from({ length: 24 }, (_, h) => el('option', { value: h, textContent: hourName(h) }))); $('#digest-hour').value = 7;
@@ -452,7 +452,7 @@ function digestLater() {
   digestTimer = setTimeout(async () => { const d = db.digest, body = digestBody(), sum = JSON.stringify(body); if (!d || !body.sources.length || localStorage.getItem('digestSent') === sum) return; try { const r = await ask(SITE, 'digest', 'POST', d.token, { ...body, hour: d.hour }); localStorage.setItem('digestSent', sum); if (r.none) db.set('digest', null); } catch {} }, 4000);
 }
 async function showDigest() {
-  $('#digest-box').hidden = !mailOn; const d = db.digest, draw = r => { $('#digest-form').hidden = !!d; $('#digest-on').hidden = !d; if (d) $('#digest-text').textContent = r?.on === false ? `Check ${d.email} for a confirmation link. Nothing is sent until you click it.` : `Your brief goes to ${d.email} every day at ${hourName(d.hour)}.` + (db.mailbox ? ' Newsletters sent to your private address stay in the app, because we can\'t read them.' : ''); };
+  $('#digest-box').hidden = !mailOn; const d = db.digest, draw = r => { $('#digest-form').hidden = !!d; $('#digest-on').hidden = !d; if (d) $('#digest-text').textContent = r?.on === false ? `Check ${d.email} for a confirmation link. ` : `Your brief goes to ${d.email} every day at ${hourName(d.hour)}.` + (db.mailbox ? ' Email newsletters stay here in the app.' : ''); };
   draw(); if (!mailOn || !d) return;
   try { const r = await ask(SITE, 'digest', 'GET', d.token); if (r.none) { db.set('digest', null); $('#digest-status').textContent = 'The daily email is off.'; return showDigest(); } draw(r); } catch {}
 }
@@ -460,12 +460,12 @@ $('#digest-form').onsubmit = async e => {
   e.preventDefault(); const b = e.target.querySelector('button'), email = $('#digest-email').value.trim(), hour = +$('#digest-hour').value, token = newToken(), tell = t => { $('#digest-status').textContent = t; }; b.disabled = true; tell('');
   try { await ask(SITE, 'digest', 'POST', token, { ...digestBody(), email, hour, create: true }); db.set('digest', { token, email, hour }); $('#digest-email').value = ''; await showDigest(); } catch (x) { tell(x.message + '.'); } finally { b.disabled = false; }
 };
-$('#digest-stop').onclick = async () => { try { await ask(SITE, 'digest', 'DELETE', db.digest.token); db.set('digest', null); localStorage.removeItem('digestSent'); await showDigest(); $('#digest-status').textContent = 'The daily email is off, and your address is deleted.'; } catch (x) { $('#digest-status').textContent = x.message + '. Nothing was changed.'; } };
+$('#digest-stop').onclick = async () => { try { await ask(SITE, 'digest', 'DELETE', db.digest.token); db.set('digest', null); localStorage.removeItem('digestSent'); await showDigest(); $('#digest-status').textContent = "Done, no more emails. We've deleted your address."; } catch (x) { $('#digest-status').textContent = x.message + '. Nothing changed.'; } };
 // Links in our emails open here and wait for a tap, because mail scanners open every link by themselves.
 function openEmailLink(h) {
   const [, what, k] = /^email-(confirm|stop)=(.*)$/.exec(h); history.replaceState(null, '', '/'); route(); const box = $('#shared'), yes = $('#shared-add'), say = t => { box.querySelector('p').textContent = t; }; box.hidden = yes.hidden = false; yes.disabled = false;
-  say(what === 'stop' ? 'Stop the daily email? Your address and list are deleted from our server.' : 'Send your brief to this address every day?'); yes.textContent = what === 'stop' ? 'Stop the emails' : 'Yes, send it';
-  yes.onclick = async () => { yes.disabled = true; try { const r = await ask(SITE, `digest?go=${what}&k=${decodeURIComponent(k)}`, 'POST'); yes.hidden = true; $('#shared-no').textContent = 'Close'; say(r.stopped ? 'Stopped. You will get no more emails.' : `Confirmed. Your brief arrives every day at ${hourName(r.hour)}.`); } catch (x) { say(x.message.replace(/\.?$/, '.')); yes.disabled = false; } };
+  say(what === 'stop' ? "Stop the daily email? We'll delete your address too." : 'Want your brief in your inbox every day?'); yes.textContent = what === 'stop' ? 'Stop the emails' : 'Yes please';
+  yes.onclick = async () => { yes.disabled = true; try { const r = await ask(SITE, `digest?go=${what}&k=${decodeURIComponent(k)}`, 'POST'); yes.hidden = true; $('#shared-no').textContent = 'Close'; say(r.stopped ? 'Done, no more emails.' : `You're in. Look for it every day at ${hourName(r.hour)}.`); } catch (x) { say(x.message.replace(/\.?$/, '.')); yes.disabled = false; } };
   $('#shared-no').onclick = () => { box.hidden = true; };
 }
 ask(SITE, 'mail').then(r => { mailOn = !!r.on; if (current() === 'follow') showMail(); if (current() === 'sources') showDigest(); }).catch(() => {});

@@ -4,7 +4,7 @@ export const newToken = () => b64(crypto.getRandomValues(new Uint8Array(32)));
 export const isMail = u => /^mail:/.test(u);
 export async function ask(site, path, method = 'GET', token, body) {
   const r = await fetch(site + '/api/' + path, { method, cache: 'no-store', headers: { ...(token ? { authorization: 'Bearer ' + token } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
-  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Email is not answering right now'); return j;
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "Email isn't working right now"); return j;
 }
 export async function openBox(site) { const pair = await newPair(), token = newToken(), r = await ask(site, 'mail', 'POST', token, { pub: pair.pub }); return { id: r.id, address: r.address, token, priv: pair.priv, seen: [] }; }
 const cache = new Map();

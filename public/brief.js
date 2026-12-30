@@ -54,7 +54,7 @@ export function buildBrief({ posts, sources, size = 10, now = Date.now(), last =
   const shared = groupStories(fresh).filter(g => g.length > 1).sort((a, b) => b.length - a.length || b[0].date - a[0].date);
   for (const g of shared.slice(0, Math.ceil(size * 0.4))) {
     const lead = g.find(p => bySource.get(p.feed).pin) || g[0], rest = g.filter(p => p !== lead);
-    if (add(lead, `In ${g.length} of your sources`, rest)) for (const r of rest) used.add(r.link);
+    if (add(lead, `${g.length} of your sources have this`, rest)) for (const r of rest) used.add(r.link);
   }
   const pick = (feed, list) => list.find(p => p.feed === feed && !used.has(p.link));
   // 2. Must-reads, 3. sources that rarely post, 4. everyone else, longest-waiting first.
@@ -62,11 +62,11 @@ export function buildBrief({ posts, sources, size = 10, now = Date.now(), last =
   const round = (list, why, pool = fresh) => { for (const s of list) { const p = pick(s.url, pool); if (p) add(p, why); } };
   round(waiting.filter(s => s.pin), 'Must-read');
   const rare = waiting.filter(s => !per.has(s.url) && (recent.get(s.url) || 0) <= 3);
-  round(rare.filter(s => !s.pin), 'Rarely posts');
+  round(rare.filter(s => !s.pin), 'Hardly ever posts');
   // A weekly newsletter should not be missed after a few days away, and a source just added shows its latest issue once.
   const newest = ok.filter(p => p.date < since).sort((a, b) => b.date - a.date), isNew = s => !shown[s.url];
-  round(rare.filter(s => !per.has(s.url) && !isNew(s)), 'Since you last looked', newest.filter(p => p.date > Math.max(last, shown[p.feed] || 0, now - 14 * DAY)));
-  round(rare.filter(s => !per.has(s.url) && isNew(s)).slice(0, 3), 'Latest from a new source', newest.filter(p => p.date > now - 45 * DAY));
+  round(rare.filter(s => !per.has(s.url) && !isNew(s)), 'While you were away', newest.filter(p => p.date > Math.max(last, shown[p.feed] || 0, now - 14 * DAY)));
+  round(rare.filter(s => !per.has(s.url) && isNew(s)).slice(0, 3), 'New on your list', newest.filter(p => p.date > now - 45 * DAY));
   round(waiting.filter(s => !per.has(s.url)), 'Top post');
   const cap = Math.max(2, Math.ceil(size / sources.length)); // a few sources may fill the brief, many share it
   for (let n = 2; n <= Math.min(cap, 5); n++) round(waiting.filter(s => (per.get(s.url) || 0) < n), 'Top post');
@@ -89,10 +89,10 @@ export function trimAdvice({ posts, sources, errors = {}, stats = {}, now = Date
     const list = recent.filter(p => p.feed === s.url), span = list.length ? Math.max(1, (now - Math.min(...list.map(p => p.date))) / DAY) : 14;
     const day = list.length / span, last = newest.get(s.url), [shown, opens] = stats[s.url] || [0, 0], share = list.length >= 4 ? (echoed.get(s.url) || 0) / list.length : 0;
     let why = '', group = 'keep';
-    if (errors[s.url]) [group, why] = ['quiet', 'Its feed is not answering'];
-    else if (!last || now - last > 90 * DAY) [group, why] = ['quiet', last ? 'Nothing new in over three months' : 'No dated posts'];
-    else if (shown >= 5 && !opens) [group, why] = ['unopened', `In your brief ${shown} times, never opened`];
-    else if (share >= 0.5) [group, why] = ['echo', `${Math.round(share * 100)}% of its stories also come from your other sources`];
+    if (errors[s.url]) [group, why] = ['quiet', "We can't reach it"];
+    else if (!last || now - last > 90 * DAY) [group, why] = ['quiet', last ? 'Nothing new in three months' : 'No dated posts'];
+    else if (shown >= 5 && !opens) [group, why] = ['unopened', `Shown ${shown} times, never opened`];
+    else if (share >= 0.5) [group, why] = ['echo', `${Math.round(share * 100)}% of this is in your other sources too`];
     else if (day >= 15) [group, why] = ['loud', `About ${Math.round(day)} posts a day`];
     if (s.pin && group !== 'quiet') [group, why] = ['keep', ''];
     // Higher is better to keep: what someone opens counts most, then must-reads, then sources that say something of their own.

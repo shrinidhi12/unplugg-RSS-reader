@@ -33,7 +33,7 @@ async function ask(net, handles, prop) {
       method: 'POST', body: new URLSearchParams({ query: buildQuery(net, handles, prop) }), headers: { accept: 'application/sparql-results+json' },
     });
     if (r.ok) return readMatches(net, await r.json());
-    if (tries === 2 || (r.status !== 429 && r.status < 500)) throw new Error('Wikidata is busy right now (' + r.status + ')');
+    if (tries === 2 || (r.status !== 429 && r.status < 500)) throw new Error('Wikidata is swamped right now');
     await new Promise(z => setTimeout(z, Math.min(30, +r.headers.get('retry-after') || 5) * 1000));
   }
 }

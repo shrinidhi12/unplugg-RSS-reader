@@ -27,6 +27,6 @@ export const handle = async (req, store) => {
 };
 export default async req => {
   try { return await handle(req, getStore({ name: 'sync', consistency: 'strong' })); }
-  catch (e) { console.error('sync failed:', e.message); return new Response(JSON.stringify({ error: 'Sync is not answering right now' }), { status: 503, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...cors(req) } }); }
+  catch (e) { console.error('sync failed:', e.message); return new Response(JSON.stringify({ error: "Sync isn't working right now" }), { status: 503, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...cors(req) } }); }
 };
 export const config = { path: '/api/sync', rateLimit: { windowLimit: 60, windowSize: 60, aggregateBy: ['ip', 'domain'] } };

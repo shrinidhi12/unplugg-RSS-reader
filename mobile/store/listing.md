@@ -3,8 +3,8 @@
 Draft text for both stores. Apple's limits: name and subtitle 30 characters, promotional text 170, keywords 100. Google's: name 30, short description 80.
 
 **Name:** Unplugg Feeds
-**Subtitle (Apple):** A daily brief that ends
-**Short description (Google):** Follow what matters, read one short brief a day, then log off.
+**Subtitle (Apple):** Catch up, then log off
+**Short description (Google):** Follow the stuff you care about, read it once a day, then go outside.
 **Category:** News
 **Keywords (Apple):** rss,reader,news,newsletter,podcast,digest,focus,attention,feed,calm,opml,atom
 **Privacy policy:** https://unplugg-feeds.netlify.app/#privacy
@@ -14,17 +14,16 @@ Draft text for both stores. Apple's limits: name and subtitle 30 characters, pro
 
 Get your attention back.
 
-Unplugg Feeds gives you one short brief a day from sources you choose. When you've read it, you're done. There is no algorithm, no endless scroll and no video.
+Tell Unplugg Feeds who you like reading, and it makes you one short brief a day. Read it, then get on with your life. When you hit the end, that's really the end.
 
-- Pick from well-known sources, or follow a single writer, beat, podcast or newsletter
-- Bring your list from another reader, or find feeds for the accounts you follow on Instagram and TikTok
-- Read stories and play podcasts in the app
-- Get one reminder a day, at a time you choose
-- See why each story is there. The rules are simple, and no AI is involved
-- Trim a list that has grown too long
-- Keep your devices in step with a private link, without an account
+- Pick from well-known sources, or follow one writer, topic, podcast or newsletter
+- Bring who you follow from Instagram, TikTok or another RSS reader
+- Read stories and listen to podcasts right in the app
+- Get a nudge once a day, whenever suits you
+- Following too much? It'll help you cut down
+- Use it on your phone and computer with a private link
 
-Free, with no ads and no account. The code is open for anyone to read.
+It's free, there are no ads, and you don't need an account. It's open source too, so you can look under the hood.
 
 ## Notes for Apple's reviewer
 

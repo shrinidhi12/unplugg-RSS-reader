@@ -18,8 +18,8 @@ async function readable(file) { // larger, gray, dark text on light
   x.putImageData(d, 0, 0); return c;
 }
 export async function namesFromImages(files, tell) {
-  tell('Getting the screenshot reader ready.');
+  tell('Getting ready...');
   const w = await load(), names = new Set(); let n = 0;
-  for (const f of files) { tell(`Reading screenshot ${++n} of ${files.length}.`); for (const h of namesFromText((await w.recognize(await readable(f))).data.text, true)) names.add(h); }
+  for (const f of files) { tell(`Reading screenshot ${++n} of ${files.length}...`); for (const h of namesFromText((await w.recognize(await readable(f))).data.text, true)) names.add(h); }
   return [...names];
 }

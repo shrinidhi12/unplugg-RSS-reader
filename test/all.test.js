@@ -79,7 +79,7 @@ test('Brief: size limit, shared story first, must-read next, mutes and words res
   const src = u => ({ url: u, name: u }), sources = [src('a'), src('b'), { ...src('c'), pin: true }, { ...src('d'), mute: NOW + H }, src('e')];
   const posts = [post('a', 'Senate passes federal housing bill', 1), post('b', 'Federal housing bill passes Senate', 2), post('c', 'Dinosaur hall opens', 3), post('d', 'Muted thing', 1), post('e', 'Celebrity gossip roundup', 1), post('e', 'Lakers beat Celtics', 5, 1), ...Array.from({ length: 30 }, (_, i) => post('a', `Alpha${i} bravo${i} charlie${i}`, 5, i + 1))];
   const b = buildBrief({ posts, sources, size: 5, now: NOW, words: ['gossip'] });
-  assert.equal(b.length, 4); assert.equal(b[0].why, 'In 2 of your sources'); assert.equal(b[0].also.length, 1); assert.equal(b[1].feed, 'c');
+  assert.equal(b.length, 4); assert.equal(b[0].why, '2 of your sources have this'); assert.equal(b[0].also.length, 1); assert.equal(b[1].feed, 'c');
   assert.ok(!b.some(p => p.feed === 'd' || /gossip/.test(p.title))); assert.equal(new Set(b.map(p => p.link)).size, b.length); assert.ok(b.filter(p => p.feed === 'a').length <= 2);
   assert.deepEqual(buildBrief({ posts: [], sources, now: NOW }), []);
 });
