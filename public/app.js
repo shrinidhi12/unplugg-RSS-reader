@@ -8,6 +8,7 @@ import { db, isHttp, pack, unpack, tidy, VIA } from './store.js';
 import { isPlatform, kind, playAudio, siteName } from './media.js';
 import starter from './starter.js';
 import { ask, closeBox, isMail, newToken, openBox, readBox, toPost } from './letters.js';
+import { openIntro } from './intro.js';
 import { PUBS, writerFeed, newsletterFeed } from './follow.js';
 
 // The phone apps carry their own copy of these pages and ask the website for feeds.
@@ -40,7 +41,7 @@ const lookAt = a => { a = a.trim(); return find({ sites: [/^https?:\/\//i.test(a
 
 // --- Screens
 const SCREENS = ['welcome', 'new', 'begin', 'pick', 'follow', 'trim', 'export', 'work', 'brief', 'off', 'all', 'saved', 'sources', 'privacy'];
-const open = { brief: openBrief, all: openAll, saved: openSaved, sources: openSources, pick: countPicks, follow: openFollow, trim: openTrim };
+const open = { new: openIntro, brief: openBrief, all: openAll, saved: openSaved, sources: openSources, pick: countPicks, follow: openFollow, trim: openTrim };
 function go(name) { if (location.hash === '#' + name) route(); else location.hash = name; }
 function route() {
   const h = location.hash.slice(1);
