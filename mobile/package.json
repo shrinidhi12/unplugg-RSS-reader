@@ -1,0 +1,28 @@
+{
+  "name": "unplugg-feeds-mobile",
+  "version": "0.8.0",
+  "private": true,
+  "type": "module",
+  "description": "iPhone and Android apps for Unplugg Feeds",
+  "scripts": {
+    "build": "node build.mjs",
+    "sync": "node build.mjs && cap sync"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/ios": "^9.2.1",
+    "@capacitor/local-notifications": "^9.0.1",
+    "@capacitor/preferences": "^9.0.3",
+    "@capacitor/share": "^9.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
+    "esbuild": "^0.28.2"
+  }
+}

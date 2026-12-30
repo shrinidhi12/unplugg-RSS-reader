@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Unplugg Feeds</string>
+    <string name="title_activity_main">Unplugg Feeds</string>
+    <string name="package_name">me.unplugg.feeds</string>
+    <string name="custom_url_scheme">me.unplugg.feeds</string>
+</resources>

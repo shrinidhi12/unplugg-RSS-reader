@@ -1,0 +1,58 @@
+# Test builds of both phone apps. The Android file can be installed on a phone as it is. The iPhone build runs in Apple's simulator only.
+name: Phone apps
+on:
+  push:
+    branches: [main]
+    paths: [public/**, mobile/**, netlify.toml, .github/workflows/apps.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  website-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci && npm test
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env: { BUILD_NUMBER: "${{ github.run_number }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci && npm run build && npx cap sync android
+        working-directory: mobile
+      - run: ./gradlew assembleDebug bundleRelease --console=plain
+        working-directory: mobile/android
+      - uses: actions/upload-artifact@v5
+        with: { name: android-test-app, path: mobile/android/app/build/outputs/apk/debug/app-debug.apk }
+  iphone:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci && npm run build && npx cap sync ios
+        working-directory: mobile
+      - run: xcodebuild -project App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
+        working-directory: mobile/ios/App
+      - name: Open it in the simulator and take a picture
+        working-directory: mobile/ios/App
+        run: |
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if d['name'].startswith('iPhone')))")
+          xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$ID" me.unplugg.feeds
+          sleep 25
+          xcrun simctl io "$ID" screenshot screen.png
+      - uses: actions/upload-artifact@v5
+        with: { name: iphone-picture, path: mobile/ios/App/screen.png }

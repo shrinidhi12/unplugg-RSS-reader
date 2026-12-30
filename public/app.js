@@ -339,12 +339,14 @@ $('#add').onsubmit = async e => {
 const settings = c => { db.set('settings', { ...db.settings, ...c }); if (db.edition && !db.edition.done) db.set('edition', null); };
 $('#size').onchange = e => settings({ size: +e.target.value });
 $('#words').onchange = e => settings({ words: e.target.value.toLowerCase().split(',').map(w => w.trim()).filter(Boolean) });
-const file = (name, type, text) => { const a = el('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
-function remind() {
+const file = (name, type, text) => { if (globalThis.Shell) return Shell.share(name, text); const a = el('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+async function remind(e) {
+  if (globalThis.Shell) { const b = e.target; b.textContent = await Shell.remind($('#time').value || '08:00').catch(() => 'The reminder could not be set.'); return; }
   const t = ($('#time').value || '08:00').replace(':', '') + '00', d = new Date(Date.now() + DAY), day = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`, stamp = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
   file('daily-brief.ics', 'text/calendar', ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Unplugg Feeds//EN', 'BEGIN:VEVENT', `UID:${crypto.randomUUID()}`, `DTSTAMP:${stamp}`, `DTSTART:${day}T${t}`, 'DURATION:PT10M', 'RRULE:FREQ=DAILY', 'SUMMARY:Read my daily brief', `URL:${location.origin}`, `DESCRIPTION:${location.origin}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT0M', 'DESCRIPTION:Read my daily brief', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n'));
 }
 $('#remind').onclick = $('#remind2').onclick = remind;
+if (globalThis.Shell) { $('#remind').textContent = 'Set reminder'; $('#remind2').textContent = 'Remind me every day'; }
 $('#opml').onclick = () => {
   const x = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\x00-\x1f]/g, ' ');
   file('my-follows.opml', 'text/x-opml', `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n<head><title>My follows</title></head>\n<body>\n${db.sources.filter(s => isHttp(s.url)).map(s => `<outline type="rss" text="${x(s.name)}" title="${x(s.name)}" xmlUrl="${x(s.url)}"${s.site ? ` htmlUrl="${x(s.site)}"` : ''}/>`).join('\n')}\n</body>\n</opml>\n`);
@@ -354,7 +356,7 @@ $('#link').onclick = async e => {
   try { await navigator.clipboard.writeText(u); b.textContent = 'Link copied'; setTimeout(() => { b.textContent = 'Copy link to my sources'; }, 2500); } catch { prompt('Copy this link', u); }
 };
 let sure = 0;
-$('#wipe').onclick = async e => { if (Date.now() - sure > 5000) { sure = Date.now(); e.target.textContent = 'Tap again to delete everything'; setTimeout(() => { e.target.textContent = 'Delete everything'; }, 5000); return; } const alone = !sync.on(); await Promise.allSettled(alone ? [db.mailbox && closeBox(SITE, db.mailbox), db.digest && ask(SITE, 'digest', 'DELETE', db.digest.token)] : []); sync.stop(); localStorage.clear(); location.href = '/'; };
+$('#wipe').onclick = async e => { if (Date.now() - sure > 5000) { sure = Date.now(); e.target.textContent = 'Tap again to delete everything'; setTimeout(() => { e.target.textContent = 'Delete everything'; }, 5000); return; } const alone = !sync.on(); await Promise.allSettled(alone ? [db.mailbox && closeBox(SITE, db.mailbox), db.digest && ask(SITE, 'digest', 'DELETE', db.digest.token)] : []); sync.stop(); await globalThis.Shell?.forget(); localStorage.clear(); location.href = '/'; };
 // A copied link keeps the list after the #, so it is never sent to the server.
 async function openShared(t) {
   history.replaceState(null, '', '/'); route();

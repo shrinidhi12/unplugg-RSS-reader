@@ -1,0 +1,9 @@
+{
+  "appId": "me.unplugg.feeds",
+  "appName": "Unplugg Feeds",
+  "webDir": "www",
+  "backgroundColor": "#f2ecdd",
+  "android": { "webContentsDebuggingEnabled": false },
+  "ios": { "contentInset": "never", "webContentsDebuggingEnabled": false },
+  "plugins": { "LocalNotifications": { "iconColor": "#2637c9" } }
+}
