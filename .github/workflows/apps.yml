@@ -3,7 +3,7 @@ name: Phone apps
 on:
   push:
     branches: [main]
-    paths: [public/**, mobile/**, netlify.toml, .github/workflows/apps.yml]
+    paths: [public/**, mobile/**, lib/**, netlify/**, test/**, package*.json, netlify.toml, .github/workflows/apps.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -54,5 +54,8 @@ jobs:
           xcrun simctl launch "$ID" me.unplugg.feeds
           sleep 25
           xcrun simctl io "$ID" screenshot screen.png
+          # A small copy in the log, for checking without a download
+          sips -Z 700 -s format jpeg -s formatOptions 45 screen.png --out small.jpg >/dev/null
+          echo "PICTURE $(base64 -i small.jpg | tr -d '\n')"
       - uses: actions/upload-artifact@v5
         with: { name: iphone-picture, path: mobile/ios/App/screen.png }
