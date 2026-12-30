@@ -28,6 +28,10 @@ To preview it on your own computer, run `node dev.js` and open http://localhost:
 - The server does see which feeds are requested. The code saves nothing about visitors.
 - Sources are saved in the visitor's browser. The link puts them after the #, which browsers do not send to servers.
 
+## Sync
+
+Optional, with no account. The page makes a random secret and derives two keys from it: one finds the copy on the server (Netlify Blobs), the other encrypts it in the browser with AES-GCM and is never sent. The secret lives in a private link or QR code. Changes from two devices are merged in `public/merge.js`. Whoever hosts the site cannot read or recover anyone's list.
+
 ## Limits
 
 - Friends, most creators and small businesses have no feed to find.

@@ -75,3 +75,27 @@ export function buildBrief({ posts, sources, size = 10, now = Date.now(), last =
 // The day turns over at 4 in the morning, local time.
 export const editionKey = (now = new Date()) => { const d = new Date(now - 4 * H); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 export const minutes = items => Math.max(1, Math.round(items.reduce((s, i) => s + (i.title + ' ' + i.summary).split(' ').length, 0) / 220));
+
+// Help for a list that has grown too long. Looks at each source's last two weeks and says why it might go.
+export function trimAdvice({ posts, sources, errors = {}, stats = {}, now = Date.now() }) {
+  const recent = posts.filter(p => now - p.date < 14 * DAY), newest = new Map(), n = new Map(), echoed = new Map();
+  for (const p of posts) newest.set(p.feed, Math.max(newest.get(p.feed) || 0, p.date));
+  for (const p of recent) n.set(p.feed, (n.get(p.feed) || 0) + 1);
+  const narrow = new Set(once(recent, n)); // the same article, already followed through a narrower source
+  for (const p of recent) if (!narrow.has(p)) echoed.set(p.feed, (echoed.get(p.feed) || 0) + 1);
+  for (const g of groupStories([...narrow].sort((a, b) => b.date - a.date))) if (g.length > 1) for (const p of g) echoed.set(p.feed, (echoed.get(p.feed) || 0) + 1);
+  return sources.map(s => {
+    const list = recent.filter(p => p.feed === s.url), span = list.length ? Math.max(1, (now - Math.min(...list.map(p => p.date))) / DAY) : 14;
+    const day = list.length / span, last = newest.get(s.url), [shown, opens] = stats[s.url] || [0, 0], share = list.length >= 4 ? (echoed.get(s.url) || 0) / list.length : 0;
+    let why = '', group = 'keep';
+    if (errors[s.url]) [group, why] = ['quiet', 'Its feed is not answering'];
+    else if (!last || now - last > 90 * DAY) [group, why] = ['quiet', last ? 'Nothing new in over three months' : 'No dated posts'];
+    else if (shown >= 5 && !opens) [group, why] = ['unopened', `In your brief ${shown} times, never opened`];
+    else if (share >= 0.5) [group, why] = ['echo', `${Math.round(share * 100)}% of its stories also come from your other sources`];
+    else if (day >= 15) [group, why] = ['loud', `About ${Math.round(day)} posts a day`];
+    if (s.pin && group !== 'quiet') [group, why] = ['keep', ''];
+    // Higher is better to keep: what someone opens counts most, then must-reads, then sources that say something of their own.
+    return { source: s, day, group, why, score: (s.pin ? 100 : 0) + opens * 5 - (shown >= 5 && !opens ? 20 : 0) - share * 10 - Math.min(day, 50) / 10 - (group === 'quiet' ? 60 : 0) };
+  });
+}
+export const shortlist = (advice, keep) => new Set([...advice].sort((a, b) => b.score - a.score).slice(keep).map(a => a.source.url));

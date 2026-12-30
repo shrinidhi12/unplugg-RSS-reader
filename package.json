@@ -1,6 +1,6 @@
 {
   "name": "unplugg-feeds",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "A daily brief from sources you choose, in place of algorithmic feeds",
   "type": "module",
   "scripts": {
@@ -13,6 +13,7 @@
   "license": "MIT",
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
+    "@netlify/blobs": "^10.7.13",
     "linkedom": "^0.18.15"
   },
   "overrides": {

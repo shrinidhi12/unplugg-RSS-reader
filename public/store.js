@@ -11,10 +11,14 @@ export const tidy = list => {
 };
 export const db = {
   sources: tidy(read('sources', [])), settings: { size: 10, words: [], ...read('settings', {}) },
-  saved: read('saved', []), edition: read('edition', null), shown: read('shown', {}), missing: read('missing', []),
-  setSources(list) { this.sources = tidy(list); write('sources', this.sources); },
+  saved: read('saved', []), edition: read('edition', null), shown: read('shown', {}), missing: read('missing', []), stats: read('stats', {}), changed: () => {},
+  setSources(list) { this.sources = tidy(list); write('sources', this.sources); this.changed(); },
   addSources(list) { this.setSources([...this.sources, ...list]); if (this.edition && !this.edition.done) this.set('edition', null); },
-  set(k, v) { this[k] = v; write(k, v); },
+  set(k, v) { this[k] = v; write(k, v); this.changed(); },
+  // Counts how often a source was shown in a brief and opened. Used only for trimming, on this person's own devices.
+  count(feed, what) { const s = this.stats[feed] || [0, 0]; this.set('stats', { ...this.stats, [feed]: what === 'open' ? [s[0], s[1] + 1] : [s[0] + 1, s[1]] }); },
+  snapshot() { return { sources: this.sources, saved: this.saved, settings: this.settings, shown: this.shown, places: read('places', {}), stats: this.stats, edition: this.edition }; },
+  replace(doc) { const c = this.changed; this.changed = () => {}; try { this.setSources(doc.sources); for (const k of ['saved', 'settings', 'shown', 'edition', 'stats']) if (k in doc) this.set(k, doc[k]); write('places', doc.places || {}); } finally { this.changed = c; } },
 };
 // Once, for lists made before video was removed: say which sources went, and make today's brief again.
 if (read('v', 1) < 2) {

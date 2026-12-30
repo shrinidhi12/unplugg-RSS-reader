@@ -1,12 +1,16 @@
 import { readFiles, namesFromText } from './import.js';
 import { match } from './match.js';
 import { namesFromImages } from './ocr.js';
-import { buildBrief, editionKey, hidden, minutes } from './brief.js';
+import { buildBrief, editionKey, hidden, minutes, shortlist, trimAdvice } from './brief.js';
+import { makeSync, newSecret, readSecret } from './sync.js';
+import { qrcode } from './qrcode.js';
 import { db, pack, unpack, tidy, VIA } from './store.js';
 import { isPlatform, kind, playAudio, siteName } from './media.js';
 import starter from './starter.js';
 import { PUBS, writerFeed, newsletterFeed } from './follow.js';
 
+// The phone apps carry their own copy of these pages and ask the website for feeds.
+const HOME = 'https://unplugg-feeds.netlify.app', SITE = globalThis.Capacitor?.isNativePlatform?.() ? HOME : '';
 const $ = s => document.querySelector(s);
 const el = (t, props = {}, ...kids) => { const e = Object.assign(document.createElement(t), props); e.append(...kids.filter(k => k != null)); return e; };
 const many = (n, s, p = s + 's') => `${n.toLocaleString()} ${n === 1 ? s : p}`;
@@ -18,7 +22,7 @@ async function pool(list, n, fn) { let i = 0; await Promise.all(Array.from({ len
 const call = async (path, body) => {
   const asked = JSON.stringify([...new URLSearchParams(path.split('?')[1] || '')].map(([, v]) => v).sort());
   for (let tries = 0, fresh = ''; ; tries++) {
-    const r = await fetch('/api/' + path + fresh, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
+    const r = await fetch(SITE + '/api/' + path + fresh, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
     if (r.status === 429 && tries < 4) { await new Promise(z => setTimeout(z, 20000)); continue; }
     const j = await r.json().catch(() => ({}));
     if (!r.ok || j.error) throw new Error(j.error || 'Something went wrong');
@@ -35,12 +39,13 @@ const find = m => {
 const lookAt = a => { a = a.trim(); return find({ sites: [/^https?:\/\//i.test(a) ? a : 'https://' + a] }); };
 
 // --- Screens
-const SCREENS = ['welcome', 'pick', 'follow', 'export', 'work', 'brief', 'off', 'all', 'saved', 'sources', 'privacy'];
-const open = { brief: openBrief, all: openAll, saved: openSaved, sources: openSources, pick: countPicks, follow: openFollow };
+const SCREENS = ['welcome', 'pick', 'follow', 'trim', 'export', 'work', 'brief', 'off', 'all', 'saved', 'sources', 'privacy'];
+const open = { brief: openBrief, all: openAll, saved: openSaved, sources: openSources, pick: countPicks, follow: openFollow, trim: openTrim };
 function go(name) { if (location.hash === '#' + name) route(); else location.hash = name; }
 function route() {
   const h = location.hash.slice(1);
   if (/^feed=/.test(h)) return openShared(h.slice(5));
+  if (/^sync=/.test(h)) return openInvite(h);
   let s = SCREENS.includes(h) ? h : db.sources.length ? 'brief' : 'welcome';
   if (!db.sources.length && ['brief', 'all', 'off'].includes(s)) s = 'welcome';
   if (s === 'work' && !busy && !found.length) s = 'welcome';
@@ -201,13 +206,14 @@ function article(p, why) {
   a.append(el('div', { className: 'meta' }, why ? el('span', { className: 'why', textContent: why + '. ' }) : null, `${p.source}, ${when(p.date)}`), el('h3', {}, head));
   if (p.summary) a.append(el('p', { textContent: p.summary.length >= 278 ? p.summary.replace(/\s+\S*$/, '') + '…' : p.summary }));
   if (p.also?.length) { const line = el('p', { className: 'meta' }, 'Also in '); p.also.forEach((x, i) => line.append(i ? ', ' : '', el('button', { className: 'link in', textContent: x.source, title: x.title, onclick: () => openStory(x) }))); a.append(line); }
-  if (type === 'audio') a.append(el('button', { className: 'link', textContent: 'Listen', onclick: () => { mark(); playAudio(p); } }));
+  if (type === 'audio') a.append(el('button', { className: 'link', textContent: 'Listen', onclick: () => { mark(); if (p.feed) db.count(p.feed, 'open'); playAudio(p); } }));
   a.append(save); return a;
 }
 // Every story opens here. Links lead only to publishers' own sites, never to a social platform.
 let opened = 0; const articles = new Map();
 const show = (s, on) => { $(s).hidden = !on; };
 async function openStory(p, after) {
+  if (p.feed) db.count(p.feed, 'open');
   const d = $('#reader'), s = $('#r-save'), type = kind(p), platform = isPlatform(p.link, p.via), mine = ++opened;
   const note = t => { $('#r-note').textContent = t; show('#r-note', t); }, fill = b => $('#r-body').replaceChildren(...b.map(t => el('p', { textContent: t })));
   note('');
@@ -239,7 +245,7 @@ async function openBrief() {
     if (db.edition?.key !== key) {
       const items = buildBrief({ posts: all, sources: db.sources, size: db.settings.size, last: db.edition?.at || 0, words: db.settings.words, shown: db.shown });
       if (!items.length) { tell(all.length ? 'Nothing new from your sources. Enjoy the quiet.' : 'None of your sources answered. Check your connection and reload the page.'); $('#fin').hidden = !all.length; return; }
-      const shown = { ...db.shown }; for (const i of items) shown[i.feed] = Date.now();
+      const shown = { ...db.shown }; for (const i of items) shown[i.feed] = Date.now(); for (const f of new Set(items.map(i => i.feed))) db.count(f, 'shown');
       try { db.set('edition', { key, at: Date.now(), items }); db.set('shown', shown); } catch { db.edition = { key, at: Date.now(), items }; }
     }
   } else if (db.edition.done && !again) return go('off');
@@ -318,7 +324,7 @@ function openSources() {
     el('div', {}, el('button', { className: 'link', textContent: x.pin ? 'Unpin' : 'Must-read', ariaLabel: (x.pin ? 'Unpin ' : 'Make a must-read: ') + x.name, onclick: () => upd(x, { pin: !x.pin }) }),
       el('button', { className: 'link', textContent: x.mute > now ? 'Unmute' : 'Mute a week', ariaLabel: (x.mute > now ? 'Unmute ' : 'Mute for a week: ') + x.name, onclick: () => upd(x, { mute: x.mute > now ? 0 : now + 7 * DAY }) }),
       el('button', { className: 'link', textContent: 'Remove', ariaLabel: 'Remove ' + x.name, onclick: () => { db.setSources(db.sources.filter(y => y.url !== x.url)); $('nav').hidden = !db.sources.length; openSources(); } })))));
-  $('#size').value = db.settings.size; $('#words').value = db.settings.words.join(', ');
+  $('#size').value = db.settings.size; $('#words').value = db.settings.words.join(', '); showSync();
 }
 $('#add').onsubmit = async e => {
   e.preventDefault(); const i = $('#add-url'), b = e.target.querySelector('button'), tell = t => { $('#add-status').textContent = t; }; b.disabled = true; tell('Looking for a feed.');
@@ -339,11 +345,11 @@ $('#opml').onclick = () => {
   file('my-follows.opml', 'text/x-opml', `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n<head><title>My follows</title></head>\n<body>\n${db.sources.map(s => `<outline type="rss" text="${x(s.name)}" title="${x(s.name)}" xmlUrl="${x(s.url)}"${s.site ? ` htmlUrl="${x(s.site)}"` : ''}/>`).join('\n')}\n</body>\n</opml>\n`);
 };
 $('#link').onclick = async e => {
-  const u = location.origin + '/#feed=' + await pack(db.sources), b = e.target;
+  const u = (SITE || location.origin) + '/#feed=' + await pack(db.sources), b = e.target;
   try { await navigator.clipboard.writeText(u); b.textContent = 'Link copied'; setTimeout(() => { b.textContent = 'Copy link to my sources'; }, 2500); } catch { prompt('Copy this link', u); }
 };
 let sure = 0;
-$('#wipe').onclick = e => { if (Date.now() - sure > 5000) { sure = Date.now(); e.target.textContent = 'Tap again to delete everything'; setTimeout(() => { e.target.textContent = 'Delete everything'; }, 5000); return; } localStorage.clear(); location.href = '/'; };
+$('#wipe').onclick = e => { if (Date.now() - sure > 5000) { sure = Date.now(); e.target.textContent = 'Tap again to delete everything'; setTimeout(() => { e.target.textContent = 'Delete everything'; }, 5000); return; } sync.stop(); localStorage.clear(); location.href = '/'; };
 // A copied link keeps the list after the #, so it is never sent to the server.
 async function openShared(t) {
   history.replaceState(null, '', '/'); route();
@@ -353,4 +359,56 @@ async function openShared(t) {
   $('#shared-add').onclick = () => { db.addSources(list); box.hidden = true; go('brief'); };
   $('#shared-no').onclick = () => { box.hidden = true; };
 }
+// --- Sync
+const current = () => SCREENS.find(s => !$('#' + s).hidden), busyNow = () => $('#reader').open || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && document.activeElement.type !== 'checkbox';
+const sync = makeSync({ base: SITE, snapshot: () => db.snapshot(), onstate: showSync, apply: doc => {
+  const before = JSON.stringify([db.sources, db.edition, db.saved]); db.replace(doc);
+  if (JSON.stringify([db.sources, db.edition, db.saved]) === before || busyNow()) return;
+  const s = current(); if (!db.sources.length && ['brief', 'all', 'off'].includes(s) || s === 'welcome' && db.sources.length) return route();
+  $('nav').hidden = !db.sources.length || s === 'off'; if (['brief', 'saved', 'sources'].includes(s)) open[s]();
+} });
+db.changed = () => sync.later();
+const syncLink = () => `${HOME}/#sync=${sync.secret()}`;
+function showSync() {
+  const on = sync.on(), s = sync.state(); $('#sync-off').hidden = on; $('#sync-on').hidden = !on;
+  $('#sync-status').textContent = s.error || (on ? s.at ? `Last synced ${new Date(s.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}.` : 'Syncing.' : '');
+  if (on && $('#sync-qr').dataset.for !== sync.secret()) { const q = qrcode(0, 'M'); q.addData(syncLink()); q.make(); $('#sync-qr').replaceChildren(new DOMParser().parseFromString(q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }), 'image/svg+xml').documentElement); $('#sync-qr').dataset.for = sync.secret(); }
+}
+$('#sync-start').onclick = () => sync.start(newSecret());
+$('#sync-join').onsubmit = async e => { e.preventDefault(); const s = readSecret($('#sync-code').value); if (!s) { $('#sync-status').textContent = 'That is not a sync link. Copy it from Sources on your other device.'; return; } $('#sync-code').value = ''; document.activeElement?.blur(); await sync.start(s); openSources(); };
+$('#sync-link').onclick = async e => { const b = e.target; try { await navigator.clipboard.writeText(syncLink()); b.textContent = 'Link copied'; setTimeout(() => { b.textContent = 'Copy sync link'; }, 2500); } catch { prompt('Copy this link', syncLink()); } };
+$('#sync-stop').onclick = () => { sync.stop(); $('#sync-status').textContent = 'This device no longer syncs. Your sources are still here.'; };
+let sureSync = 0;
+$('#sync-erase').onclick = async e => { const b = e.target; if (Date.now() - sureSync > 5000) { sureSync = Date.now(); b.textContent = 'Tap again to delete it'; setTimeout(() => { b.textContent = 'Delete the synced copy'; }, 5000); return; } try { await sync.erase(); $('#sync-status').textContent = 'The synced copy is deleted. Each device keeps its own list.'; } catch (x) { $('#sync-status').textContent = x.message + '. Nothing was deleted.'; } };
+function openInvite(h) {
+  const s = readSecret('#' + h); history.replaceState(null, '', '/'); route(); const box = $('#shared'), yes = $('#shared-add'); box.hidden = false; yes.hidden = !s; yes.textContent = 'Sync this device';
+  box.querySelector('p').textContent = !s ? 'This sync link is damaged. Copy it again from your other device.' : s === sync.secret() ? 'This device already syncs with that link.' : `Sync this device with your other one?${db.sources.length ? ' The sources on both will be combined.' : ''}${sync.on() ? ' It will stop syncing with its current link.' : ''}`;
+  if (s && s === sync.secret()) yes.hidden = true;
+  yes.onclick = async () => { yes.disabled = true; await sync.start(s); yes.disabled = false; box.querySelector('p').textContent = sync.state().error; box.hidden = !sync.state().error; go(db.sources.length ? 'brief' : 'welcome'); };
+  $('#shared-no').onclick = () => { box.hidden = true; };
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync.now(); }); addEventListener('online', () => sync.now());
+
+// --- Trimming a long list
+const TRIM = { quiet: 'Gone quiet', unopened: 'You never open these', echo: 'You hear it elsewhere', loud: 'Very busy', keep: 'Everything else' };
+let dropped = null;
+async function openTrim() {
+  const lead = $('#trim-lead'), box = $('#trim-list'); box.replaceChildren(); $('#trim-undo').hidden = !dropped; $('#trim-quick').hidden = true;
+  if (!db.sources.length) { lead.textContent = 'You have no sources yet.'; trimCount(); return; }
+  const all = await getPosts(t => { lead.textContent = t; }), advice = trimAdvice({ posts: all, sources: db.sources, errors, stats: db.stats });
+  if (current() !== 'trim') return;
+  const week = Math.round(advice.reduce((n, a) => n + a.day, 0) * 7), n = db.sources.length;
+  lead.textContent = `You follow ${many(n, 'source')}. Together they post about ${many(week, 'story', 'stories')} a week, and your brief shows up to ${db.settings.size * 7}.`;
+  box.replaceChildren(...Object.entries(TRIM).flatMap(([g, title]) => { const list = advice.filter(a => a.group === g).sort((a, b) => a.score - b.score); return !list.length ? [] : [el('h2', { textContent: title }), ...list.map(a => el('label', { className: 'trim' }, el('input', { type: 'checkbox', value: a.source.url, onchange: trimCount }), el('span', {}, el('b', { textContent: a.source.name }), el('span', { className: 'meta', textContent: a.why || (a.source.pin ? 'Must-read' : a.day < 1 ? `About ${many(Math.max(1, Math.round(a.day * 7)), 'post')} a week` : `About ${many(Math.round(a.day), 'post')} a day`) }))))]; }));
+  $('#trim-quick').hidden = n <= 5; for (const o of $('#trim-n').options) o.hidden = o.disabled = +o.value >= n; if ($('#trim-n').selectedOptions[0]?.disabled) $('#trim-n').value = '5';
+  $('#trim-go').onclick = () => { const out = shortlist(advice, +$('#trim-n').value); for (const c of box.querySelectorAll('input')) c.checked = out.has(c.value); trimCount(); $('#trim-note').textContent = 'Untick any you want to keep.'; };
+  trimCount();
+}
+const ticked = () => [...document.querySelectorAll('#trim-list :checked')].map(c => c.value);
+function trimCount() { const n = ticked().length, b = $('#trim-drop'); b.disabled = !n; b.textContent = n ? `Drop ${many(n, 'source')}` : 'Drop none'; $('#trim-note').textContent = ''; }
+$('#trim-drop').onclick = () => { const out = new Set(ticked()); dropped = db.sources; db.setSources(db.sources.filter(s => !out.has(s.url))); if (db.edition && !db.edition.done) db.set('edition', null); posts = posts?.filter(p => !out.has(p.feed)) || null; postsFor = db.sources.map(s => s.url).join(); $('nav').hidden = !db.sources.length; openTrim().then(() => { $('#trim-note').textContent = `Dropped ${many(out.size, 'source')}.`; }); };
+$('#trim-undo').onclick = () => { db.setSources(dropped); if (db.edition && !db.edition.done) db.set('edition', null); dropped = null; posts = null; $('nav').hidden = false; openTrim(); };
+
+// Bring in the other device's changes first, so both show the same brief. Don't wait long for a slow connection.
+if (sync.on()) await Promise.race([sync.now(), new Promise(r => setTimeout(r, 3000))]);
 route();

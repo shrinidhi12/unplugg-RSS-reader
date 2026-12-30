@@ -60,7 +60,7 @@ test('Names that resolve to this machine are refused at connect time', async () 
 test('API answers', async () => {
   const a = p => api(new Request('https://x.test' + p));
   assert.equal((await a('/api/nope')).status, 404);
-  const bad = await a('/api/posts?url=nonsense'); assert.equal(bad.status, 200); assert.equal(bad.headers.get('netlify-vary'), 'query');
+  const bad = await a('/api/posts?url=nonsense'); assert.equal(bad.status, 200); assert.match(bad.headers.get('netlify-vary'), /^query/);
   const j = await bad.json(); assert.ok(j.error); assert.deepEqual(j.asked, ['nonsense']);
   assert.match((await (await a('/api/posts?url=http://169.254.169.254/latest/')).json()).error, /not allowed/);
   assert.equal((await api(new Request('https://x.test/api/guess', { method: 'POST', body: '{}' }))).status, 415);
@@ -134,4 +134,31 @@ test('A slow newsletter shows once when added, and is not missed after days away
   const now = Date.now(), D = 864e5, p = (feed, days, n) => ({ feed, link: `https://${feed}.test/${n}`, title: `${feed} ${n}`, summary: '', rank: 0, date: now - days * D, source: feed });
   const sources = [{ url: 'news' }, { url: 'slow' }], posts = [p('news', 0.1, 1), p('slow', 12, 1)], has = o => buildBrief({ posts, sources, now, ...o }).some(x => x.feed === 'slow');
   assert.ok(has({})); assert.ok(!has({ shown: { slow: 1 }, last: now - D, size: 1 })); assert.ok(!has({ shown: { slow: 1, news: 1 }, last: now - D })); assert.ok(has({ shown: { slow: 1 }, last: now - 13 * D })); assert.ok(!has({ shown: { slow: now - 5 * D } }));
+});
+
+test('Two devices merge: additions combine, removals stick, a finished brief stays finished', async () => {
+  const { merge } = await import('../public/merge.js'), S = (...u) => u.map(url => ({ url })), D = (sources, x = {}) => ({ sources, saved: [], settings: { size: 10 }, shown: {}, places: {}, stats: {}, edition: null, ...x });
+  const urls = d => d.sources.map(s => s.url).join();
+  assert.equal(urls(merge(null, D(S('a', 'b')), D(S('b', 'c')))), 'a,b,c');
+  assert.equal(urls(merge(D(S('a', 'b')), D(S('a', 'b', 'x')), D(S('b')))), 'b,x'); assert.equal(urls(merge(D(S('a', 'b')), D(S('b')), D(S('a', 'b', 'y')))), 'b,y');
+  assert.equal(merge(D([]), D([], { settings: { size: 10 } }), D([], { settings: { size: 5 } })).settings.size, 5);
+  assert.ok(merge(D([], { edition: { key: 'k', at: 1 } }), D([], { edition: { key: 'k', at: 2 } }), D([], { edition: { key: 'k', at: 1, done: true } })).edition.done);
+  assert.deepEqual(merge(D([]), D([], { stats: { a: [3, 1] } }), D([], { stats: { a: [2, 2] } })).stats.a, [3, 2]);
+});
+test('Sync: only the link opens the copy, stale writes are refused, deletion is remembered', async () => {
+  const { keys, seal, open, newSecret, readSecret } = await import('../public/sync.js'), { handle } = await import('../netlify/functions/sync.mjs');
+  const s = newSecret(), k = await keys(s), doc = { sources: [{ url: 'https://a.test/ünï' }] }; assert.equal(readSecret('https://x.test/#sync=' + s), s); assert.equal(readSecret('https://x.test/'), null);
+  const text = await seal(k.lock, doc); assert.deepEqual(await open(k.lock, text), doc); assert.ok(!text.includes('a.test')); await assert.rejects(open((await keys(newSecret())).lock, text));
+  const m = new Map(); let n = 0; const store = { getWithMetadata: async key => m.get(key) || null, set: async (key, data, o = {}) => { const c = m.get(key); if (o.onlyIfNew && c || o.onlyIfMatch && c?.etag !== o.onlyIfMatch) return { modified: false }; m.set(key, { data, etag: 't' + ++n, metadata: o.metadata || {} }); return { modified: true, etag: 't' + n }; } };
+  const ask = async (method, body, token = k.token, h = {}) => { const r = await handle(new Request('https://x.test/api/sync', { method, headers: { ...(token ? { authorization: 'Bearer ' + token } : {}), ...h }, body: body && JSON.stringify(body) }), store); return { status: r.status, cors: r.headers.get('access-control-allow-origin'), ...(await r.json()) }; };
+  assert.equal((await ask('GET', null, '')).status, 401); assert.ok((await ask('GET')).none); const { tag } = await ask('PUT', { data: text }); assert.ok(tag); assert.equal((await ask('PUT', { data: text })).status, 409);
+  assert.ok((await ask('PUT', { data: text, tag })).tag); assert.equal((await ask('PUT', { data: text, tag })).status, 409); assert.equal((await ask('GET')).data, text); assert.ok(![...m.keys()].some(x => x.includes(k.token)));
+  await ask('DELETE'); assert.ok((await ask('GET')).gone);
+  assert.equal((await ask('GET', null, k.token, { origin: 'https://evil.test' })).cors, null); assert.equal((await ask('GET', null, k.token, { origin: 'capacitor://localhost' })).cors, 'capacitor://localhost');
+});
+test('Trimming points at quiet, unopened and very busy sources, never at must-reads', async () => {
+  const { trimAdvice, shortlist } = await import('../public/brief.js'), now = Date.now(), D = 864e5, p = (feed, days, n) => ({ feed, link: `https://${feed}.test/${n}`, title: `${feed} subject ${n} ${feed}${n}`, summary: '', date: now - days * D });
+  const posts = [p('old', 200, 1), ...Array.from({ length: 50 }, (_, i) => p('loud', i / 25, i)), ...Array.from({ length: 50 }, (_, i) => p('must', i / 25, i)), p('good', 1, 1), p('skip', 1, 1)];
+  const a = trimAdvice({ posts, now, sources: ['old', 'loud', 'good', 'skip', 'dead'].map(url => ({ url })).concat({ url: 'must', pin: true }), errors: { dead: 'x' }, stats: { skip: [6, 0], good: [6, 4] } }), g = Object.fromEntries(a.map(x => [x.source.url, x.group]));
+  assert.deepEqual(g, { old: 'quiet', loud: 'loud', good: 'keep', skip: 'unopened', dead: 'quiet', must: 'keep' }); const out = shortlist(a, 2); assert.ok(!out.has('must') && !out.has('good') && out.size === 4);
 });
