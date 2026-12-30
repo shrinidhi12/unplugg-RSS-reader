@@ -31,31 +31,29 @@
 </main>
 
 <main id="new" hidden>
-  <p class="where"><progress id="intro-bar" max="3" value="1" aria-hidden="true"></progress> <span id="intro-at">1 of 3</span></p>
-  <section data-step="1" class="demo">
-    <div><h1 tabindex="-1">Most feeds never end</h1>
-      <p class="lead">Social apps choose what you see and keep adding more, because they earn money while you scroll.</p>
-      <p class="tally" id="endless-count" role="status"></p></div>
-    <div class="phone"><div id="endless" tabindex="0" role="region" aria-label="A pretend social feed. Scroll it."></div></div>
-  </section>
-  <section data-step="2" class="demo" hidden>
-    <div><h1 tabindex="-1">Yours can</h1>
-      <p class="lead">Choose who you want to hear from. Nothing else gets in.</p>
-      <div class="chips" id="mini-picks"></div>
-      <p class="tally" id="mini-count" role="status"></p></div>
-    <div class="paper mini"><strong>Your daily brief</strong><p id="mini-empty">Nothing here until you say so.</p><ul id="mini-list"></ul><strong class="end" id="mini-end">The end.</strong></div>
-  </section>
-  <section data-step="3" hidden>
-    <h1 tabindex="-1">That's RSS</h1>
-    <p class="lead">Websites, newsletters and podcasts publish a simple list of their new posts, called a feed. This app reads the ones you pick and turns them into one short brief a day.</p>
-    <ul class="points"><li><b>You choose</b><span>No algorithm, and no suggestions or ads added by us.</span></li><li><b>It ends</b><span>Read your brief, then log off.</span></li><li><b>You can leave</b><span>Your list works in other readers too.</span></li></ul>
-    <h2>How do you want to start?</h2>
-    <div class="ways">
-      <a class="way" href="#export"><b>Import</b><span>Bring your list from another reader, Instagram, TikTok or somewhere else.</span></a>
-      <a class="way main" href="#pick"><b>Build from scratch</b><span>Tap to choose from well-known sources. Takes about a minute.</span></a>
-    </div>
-  </section>
-  <p class="actions intro-nav"><button class="btn" id="intro-next"></button> <button class="link" id="intro-back">Back</button> <button class="link" id="intro-skip">Skip the tour</button></p>
+  <h1>One feed never ends. One does.</h1>
+  <p class="lead">Instagram decides what you see and keeps adding more. With RSS, you choose every source and nothing else gets in.</p>
+  <div class="versus">
+    <section><h2>Instagram</h2><p class="try">Scroll it. Try to reach the end.</p>
+      <div class="phone insta"><div class="top" aria-hidden="true"><b>For you</b><span class="dot"></span></div><div id="endless" tabindex="0" role="region" aria-label="A pretend photo feed. Scroll it."></div><div id="fake-tabs" aria-hidden="true"></div></div></section>
+    <section><h2>RSS</h2><p class="try">Scroll it too. This one stops.</p>
+      <div class="phone calm"><div class="top"><b>Your daily brief</b></div><div id="finite" tabindex="0" role="region" aria-label="A pretend daily brief"><ul id="mini-list"></ul><p id="mini-empty">Nothing here until you choose a source.</p><div id="mini-end"><strong>The end.</strong><span>Go enjoy your day.</span></div></div></div></section>
+    <section class="score"><table><thead><tr><td></td><th scope="col">Instagram</th><th scope="col">RSS</th></tr></thead><tbody>
+      <tr><th scope="row">Posts</th><td id="t-seen">0</td><td id="t-mine">3</td></tr>
+      <tr><th scope="row">Ads</th><td id="t-ads">0</td><td>0</td></tr>
+      <tr><th scope="row">From accounts you didn't choose</th><td id="t-other">0</td><td>0</td></tr>
+      <tr><th scope="row">The end</th><td id="t-end">Keep going</td><td class="yes">Yes</td></tr></tbody></table>
+      <h3 class="sub">You choose what goes in the RSS side</h3><div class="chips" id="mini-picks"></div></section>
+  </div>
+  <p class="note">These are example feeds with made-up posts.</p>
+  <h2>So what is RSS?</h2>
+  <p>Websites, newsletters and podcasts publish a simple list of their new posts, called a feed. This app reads the ones you pick and turns them into one short brief a day. Your list is yours, and it works in other readers too.</p>
+  <h2>How do you want to start?</h2>
+  <div class="ways">
+    <a class="way" href="#export"><b>Import</b><span>Bring your list from another reader, Instagram, TikTok or somewhere else.</span></a>
+    <a class="way main" href="#pick"><b>Build from scratch</b><span>Tap to choose from well-known sources. Takes about a minute.</span></a>
+  </div>
+  <p class="note"><a href="#welcome">Back</a></p>
 </main>
 
 <main id="begin" hidden>
