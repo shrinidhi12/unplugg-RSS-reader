@@ -18,7 +18,7 @@ To preview it on your own computer, run `node dev.js` and open http://localhost:
 
 1. Visitors tap names from a ready-made list, type or paste names, add screenshots of their Following list, or drop in a data export. Screenshots and exports are read in the browser.
 2. The browser looks the names up on [Wikidata](https://www.wikidata.org), which records the social media names and websites of organizations and public figures.
-   They can also follow one writer or one beat at a publication, or a newsletter such as a Substack. The address patterns are in `public/follow.js`, and adding a publication takes one line.
+   They can also follow one writer or one beat at a publication, or an email newsletter, by pasting a link to any issue (Buttondown, Substack, Ghost and others). The address patterns are in `public/follow.js`, and adding a publication takes one line.
 3. The Netlify function looks for a working feed on each organization's website, then Bluesky and Mastodon. It opens each feed to confirm it works and prefers one with a post in the last 45 days. Results are cached, so popular feeds are fetched once for everyone.
 4. Visitors choose what to keep, then read it on the site, copy a link that holds their whole list, or download an OPML file for another RSS reader.
 

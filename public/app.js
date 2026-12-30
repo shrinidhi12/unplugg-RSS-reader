@@ -12,7 +12,7 @@ const el = (t, props = {}, ...kids) => { const e = Object.assign(document.create
 const many = (n, s, p = s + 's') => `${n.toLocaleString()} ${n === 1 ? s : p}`;
 const DAY = 864e5;
 const ago = t => { if (!t) return 'no dates given'; const d = Math.floor((Date.now() - t) / DAY); return d < 1 ? 'posted today' : d < 60 ? `last post ${many(d, 'day')} ago` : `last post ${new Date(t).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}`; };
-const when = t => !t ? 'recently' : Date.now() - t < DAY ? new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : new Date(t).toLocaleDateString(undefined, { weekday: 'long' });
+const when = t => !t ? 'recently' : Date.now() - t < DAY ? new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : new Date(t).toLocaleDateString(undefined, Date.now() - t < 6 * DAY ? { weekday: 'long' } : { month: 'long', day: 'numeric' });
 const clean = (t, src) => { let s = t.replace(/(\s+#[\p{L}\p{N}_]+)+\s*$/u, ''); for (const sep of [' | ', ' - ']) if (s.endsWith(sep + src)) s = s.slice(0, -(sep + src).length); return s || t; };
 async function pool(list, n, fn) { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < list.length) await fn(list[i++]); })); }
 const call = async (path, body) => {
@@ -294,12 +294,21 @@ async function tryFollow(form, input, status, plan, none) {
   b.disabled = true; tell('Looking for the feed.');
   try {
     const r = await call('posts?url=' + encodeURIComponent(want.url)); if (!r.items.length) return tell(none);
-    const last = Math.max(...r.items.map(i => i.date || 0)), name = want.name(r); addOne(want.url, name); input.value = '';
+    const last = Math.max(...r.items.map(i => i.date || 0)), name = want.name(r);
+    if (last && Date.now() - last > 365 * DAY) return tell(`${name} stopped posting to its feed (${ago(last)}), so it wasn't added. New issues may only go out by email.`);
+    addOne(want.url, name); input.value = '';
     tell(`Added ${name}, ${ago(last || null)}. Latest: ${r.items[0].title}`);
   } catch (e) { tell(/error 404/.test(e.message) ? none : `${e.message}. Please try again later.`); } finally { b.disabled = false; }
 }
 $('#wr').onsubmit = e => { e.preventDefault(); const typed = $('#wr-name').value.trim(); return tryFollow(e.target, $('#wr-name'), $('#wr-status'), t => { const w = writerFeed(pubNow(), t); if (!w) return null; const who = /[/.]\w+\//.test(typed) ? /([\w-]+)\/?$/.exec(typed.replace(/[?#].*$/, ''))[1].replace(/-/g, ' ') : typed.replace(/^by\s+/i, ''); return { url: w.url, name: r => who !== typed && !who.includes(' ') && r.title ? r.title.replace(/\s*\|\s*/, ', ') : `${who.replace(/(^|\s)\p{Ll}/gu, c => c.toUpperCase())}, ${w.pub.name}` }; }, `No feed found for that writer. Check the spelling, or paste the address of their page at ${pubNow().name}.`); };
-$('#nl').onsubmit = e => { e.preventDefault(); return tryFollow(e.target, $('#nl-name'), $('#nl-status'), t => { const url = newsletterFeed(t); return url && { url, name: r => r.title || t.trim() }; }, 'No newsletter found under that name. Paste its web address instead.'); };
+$('#nl').onsubmit = async e => {
+  e.preventDefault(); const form = e.target, i = $('#nl-name'), t = i.value.trim(), tell = x => { $('#nl-status').textContent = x; }, b = form.querySelector('button');
+  // Any page of a newsletter will do, a single issue included: most name their feed in the page. A bare name is tried on Substack.
+  let f = null;
+  if (/\.[a-z]{2,}(\/|$)/i.test(t) && !/substack\.com\/@/i.test(t)) { b.disabled = true; tell('Looking for the feed.'); try { f = (await lookAt(t))[0]; } catch {} b.disabled = false; }
+  const url = f?.url || newsletterFeed(t);
+  return tryFollow(form, i, $('#nl-status'), () => url && { url, name: r => r.title || f?.title || t }, 'No feed found for that newsletter. Paste the address of one of its issues on the web. Some newsletters only exist as email, and those cannot be added.');
+};
 
 // --- Sources and settings
 function openSources() {

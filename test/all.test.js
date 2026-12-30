@@ -129,3 +129,9 @@ test('A paper and its beats count as one source, and an article shows once under
   const b = buildBrief({ posts, sources: ['nyt', 'tech', 'tech2'].map(url => ({ url })), now });
   assert.ok(!b.some(p => /of your sources/.test(p.why))); assert.equal(b.filter(p => /\/a/.test(p.link)).length, 1); assert.equal(b.find(p => /\/a/.test(p.link)).feed, 'tech');
 });
+
+test('A slow newsletter shows once when added, and is not missed after days away', () => {
+  const now = Date.now(), D = 864e5, p = (feed, days, n) => ({ feed, link: `https://${feed}.test/${n}`, title: `${feed} ${n}`, summary: '', rank: 0, date: now - days * D, source: feed });
+  const sources = [{ url: 'news' }, { url: 'slow' }], posts = [p('news', 0.1, 1), p('slow', 12, 1)], has = o => buildBrief({ posts, sources, now, ...o }).some(x => x.feed === 'slow');
+  assert.ok(has({})); assert.ok(!has({ shown: { slow: 1 }, last: now - D, size: 1 })); assert.ok(!has({ shown: { slow: 1, news: 1 }, last: now - D })); assert.ok(has({ shown: { slow: 1 }, last: now - 13 * D })); assert.ok(!has({ shown: { slow: now - 5 * D } }));
+});

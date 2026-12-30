@@ -60,7 +60,12 @@ export function buildBrief({ posts, sources, size = 10, now = Date.now(), last =
   const waiting = [...sources].sort((a, b) => (shown[a.url] || 0) - (shown[b.url] || 0));
   const round = (list, why, pool = fresh) => { for (const s of list) { const p = pick(s.url, pool); if (p) add(p, why); } };
   round(waiting.filter(s => s.pin), 'Must-read');
-  round(waiting.filter(s => !s.pin && !per.has(s.url) && (recent.get(s.url) || 0) <= 3), 'Rarely posts');
+  const rare = waiting.filter(s => !per.has(s.url) && (recent.get(s.url) || 0) <= 3);
+  round(rare.filter(s => !s.pin), 'Rarely posts');
+  // A weekly newsletter should not be missed after a few days away, and a source just added shows its latest issue once.
+  const newest = ok.filter(p => p.date < since).sort((a, b) => b.date - a.date), isNew = s => !shown[s.url];
+  round(rare.filter(s => !per.has(s.url) && !isNew(s)), 'Since you last looked', newest.filter(p => p.date > Math.max(last, shown[p.feed] || 0, now - 14 * DAY)));
+  round(rare.filter(s => !per.has(s.url) && isNew(s)).slice(0, 3), 'Latest from a new source', newest.filter(p => p.date > now - 45 * DAY));
   round(waiting.filter(s => !per.has(s.url)), 'Top post');
   const cap = Math.max(2, Math.ceil(size / sources.length)); // a few sources may fill the brief, many share it
   for (let n = 2; n <= Math.min(cap, 5); n++) round(waiting.filter(s => (per.get(s.url) || 0) < n), 'Top post');
