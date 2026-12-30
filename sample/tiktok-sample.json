@@ -1,0 +1,40 @@
+{
+ "Your Activity": {
+  "Follower": {
+   "FansList": [
+    {
+     "Date": "2026-01-01 00:00:00",
+     "UserName": "sample_fan"
+    }
+   ]
+  },
+  "Following": {
+   "Following": [
+    {
+     "Date": "2026-01-01 00:00:00",
+     "UserName": "washingtonpost"
+    },
+    {
+     "Date": "2026-01-01 00:00:00",
+     "UserName": "nasa"
+    },
+    {
+     "Date": "2026-01-01 00:00:00",
+     "UserName": "who"
+    },
+    {
+     "Date": "2026-01-01 00:00:00",
+     "UserName": "npr"
+    },
+    {
+     "Date": "2026-01-01 00:00:00",
+     "UserName": "metmuseum"
+    },
+    {
+     "Date": "2026-01-01 00:00:00",
+     "UserName": "sample_friend_02"
+    }
+   ]
+  }
+ }
+}

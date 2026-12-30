@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unplugg Feeds</title>
+<meta name="description" content="Get your attention back. Follow what matters, read one short brief a day, then log off.">
+<meta name="theme-color" content="#f2ecdd">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+<header>
+  <a class="mark" href="#">Unplugg Feeds</a>
+  <nav hidden><a href="#brief">Brief</a><a href="#all">All posts</a><a href="#saved">Saved</a><a href="#sources">Sources</a></nav>
+</header>
+<aside id="shared" hidden><p></p><p class="actions"><button class="btn" id="shared-add">Add these sources</button> <button id="shared-no">No thanks</button></p></aside>
+
+<main id="welcome" hidden>
+  <div class="hero">
+    <div>
+      <h1 class="hl">Get your attention back</h1>
+      <p class="lead">Follow what matters. Read one short brief a day. Then log off and ditch the doomscroll.</p>
+      <div class="ways">
+        <a class="way main" href="#pick"><b>Tap to pick</b><span>Choose from well-known sources. Takes about a minute.</span></a>
+        <a class="way" href="#export"><b>Use my official export</b><span>Bring over who you follow on Instagram or TikTok. They can take days to send the file.</span></a>
+      </div>
+      <p class="note">Free. No account, no ads, nothing to install.</p>
+    </div>
+    <div class="paper" aria-hidden="true"><strong>Your daily brief</strong><i></i><i class="s"></i><hr><i></i><i class="s"></i><hr><i></i><i class="s"></i><hr><strong class="end">The end.</strong></div>
+  </div>
+</main>
+
+<main id="pick" hidden>
+  <h1>Who do you want to hear from?</h1>
+  <p class="lead">Tap a few. You can change them any time.</p>
+  <form id="start">
+    <div id="picks"></div>
+    <p class="more"><a href="#follow">Follow a writer, a beat or a newsletter</a></p>
+    <details id="more"><summary>Someone missing?</summary>
+      <label for="names">Type account names from Instagram or TikTok</label>
+      <textarea id="names" rows="3" placeholder="nasa, npr"></textarea>
+      <p class="actions"><label class="button">Add screenshots<input type="file" id="shots" accept="image/*" multiple></label></p>
+      <p class="note" id="shot-status" role="status">Screenshots of your Following list work too. They are read on your device and never uploaded.</p>
+    </details>
+    <p class="stick"><button class="btn" id="go">Make my brief</button> <span id="pick-count" class="note"></span></p>
+  </form>
+</main>
+
+<main id="follow" hidden>
+  <h1>Follow a writer, a beat or a newsletter</h1>
+  <p class="lead">Get one voice or one subject instead of the whole front page.</p>
+  <h2>Newsletters</h2>
+  <form id="nl"><input id="nl-name" type="text" required placeholder="platformer.news or a Substack name" aria-label="Newsletter name or address"> <button>Follow</button></form>
+  <p id="nl-status" role="status" class="note">Substack, Ghost and most other newsletters work.</p>
+  <h2>Publications</h2>
+  <p><label for="pub">Publication</label> <select id="pub"></select></p>
+  <form id="wr"><input id="wr-name" type="text" required placeholder="Writer's name" aria-label="Writer's name or page"> <button>Follow</button></form>
+  <p id="wr-status" role="status" class="note"></p>
+  <h3 class="sub">Beats</h3>
+  <div class="chips" id="beats"></div>
+  <p class="stick"><a class="btn" href="#brief">See my brief</a> <a href="#pick">Pick whole publications</a> <span id="follow-count" class="note"></span></p>
+</main>
+
+<main id="export" hidden>
+  <h1>Bring everyone over</h1>
+  <p class="lead">Ask the app for your data, then drop the file here.</p>
+  <div class="two">
+    <section><h2>Instagram</h2><ol>
+      <li>Open <a href="https://www.instagram.com/download/request" target="_blank" rel="noopener noreferrer">Instagram's download page</a> and sign in.</li>
+      <li>Choose only <b>Followers and following</b>, the <b>JSON</b> format and <b>All time</b>.</li>
+      <li>Wait for the email, then download the ZIP file.</li></ol></section>
+    <section><h2>TikTok</h2><ol>
+      <li>Open <a href="https://www.tiktok.com/setting/download-your-data" target="_blank" rel="noopener noreferrer">TikTok's download page</a>, or look for <b>Download your data</b> in the app's settings.</li>
+      <li>Choose the <b>JSON</b> format and request the file.</li>
+      <li>Come back for it within about four days, before the link expires.</li></ol></section>
+  </div>
+  <label id="drop"><input type="file" id="file" multiple accept=".zip,.json,.html,.txt,.opml,.xml"><b>Drop your file here</b><span>or click to choose it</span></label>
+  <p class="note">The file is read on your device and never uploaded. An OPML file from another reader works too.</p>
+  <p>Don't want to wait? <a href="#pick">Tap to pick a few now</a> and add the file when it comes.</p>
+</main>
+
+<main id="work" hidden>
+  <h1 id="work-title">Finding your sources</h1>
+  <p id="status" role="status"></p>
+  <progress id="bar"></progress>
+  <div id="results" hidden>
+    <div id="found"></div>
+    <details id="nofeed-box"><summary></summary><p class="note">No working feed turned up for these. If you know a page with their news, paste its address.</p><ul id="nofeed"></ul></details>
+    <details id="unknown-box"><summary></summary>
+      <p class="note">Mostly friends, creators and small businesses. Instagram and TikTok offer no feeds for them. This button tries addresses such as <i>name.com</i> and accepts one only if it links back to the account.</p>
+      <p><button id="guess">Look for their websites</button></p><ul id="unknown"></ul></details>
+    <p class="stick"><button class="btn" id="save">Make my brief</button></p>
+  </div>
+</main>
+
+<main id="brief" hidden>
+  <p class="date" id="brief-date"></p>
+  <h1 id="brief-title">Your daily brief</h1>
+  <p class="lead" id="brief-lead" role="status"></p>
+  <div id="brief-list"></div>
+  <section id="fin" hidden><h2 class="hl">You're caught up</h2><p class="lead">That's everything for today. Your next brief is ready tomorrow.</p>
+    <p class="actions"><button class="btn" id="done">Log off</button></p></section>
+</main>
+
+<main id="off" hidden>
+  <h1 class="hl">Hang up, hang out :)</h1>
+  <p class="lead">You're done for today. Close this tab. Your next brief is ready tomorrow.</p>
+  <div class="two">
+    <section><h2>Break the habit</h2><p>Delete Instagram and TikTok from your phone. Your accounts stay, and you can still sign in from a computer.</p></section>
+    <section><h2>Go do something</h2><p>Find or host an event near you on <a href="https://unplugg.me" target="_blank" rel="noopener">Unplugg Me</a>.</p></section>
+  </div>
+  <p class="actions"><button id="again">Read today's brief again</button> <button id="remind2">Add a daily reminder to my calendar</button></p>
+</main>
+
+<main id="all" hidden>
+  <h1>All posts</h1>
+  <p class="note">The last seven days, newest first. Busy sources are folded so quiet ones aren't buried.</p>
+  <p class="actions"><input type="search" id="q" placeholder="Search posts" aria-label="Search posts"> <select id="source" aria-label="Source"></select></p>
+  <p id="all-status" role="status"></p>
+  <div id="posts"></div>
+</main>
+
+<main id="privacy" hidden>
+  <h1>Privacy and terms</h1>
+  <p>There are no accounts, ads or trackers of our own. Your sources, saved stories and listening positions are kept in your browser. Delete them any time under Sources.</p>
+  <h2>What other services see</h2>
+  <ul class="plain"><li>Account names you type or import go from your browser to Wikidata. "Look for their websites" sends the names it checks to our server.</li>
+  <li>Our server fetches the feeds and articles you open. It keeps no record of who asked. Netlify hosts the site.</li>
+  <li>Pictures and podcasts load from the publisher when you open a story, so the publisher sees your internet address.</li></ul>
+  <h2>Terms</h2>
+  <p>Stories and podcasts belong to their publishers.</p>
+</main>
+
+<main id="saved" hidden><h1>Saved</h1><div id="saved-list"></div></main>
+
+<main id="sources" hidden>
+  <h1>Sources</h1>
+  <p class="actions"><a class="btn" href="#pick">Add more</a> <a class="button" href="#follow">Writers, beats and newsletters</a> <a class="button" href="#export">Use an export</a></p>
+  <p id="missing" class="note" hidden></p>
+  <form id="add"><input id="add-url" type="text" required placeholder="Website or feed address" aria-label="Website or feed address"> <button>Add</button></form>
+  <p id="add-status" role="status" class="note"></p>
+  <ul id="subs"></ul>
+  <h2>Your brief</h2>
+  <p><label for="size">Length</label> <select id="size"><option value="5">5 stories</option><option value="10">10 stories</option><option value="20">20 stories</option></select></p>
+  <p><label for="words">Hide posts that mention</label> <input id="words" type="text" placeholder="spoilers, celebrity"></p>
+  <p><label for="time">Remind me at</label> <input id="time" type="time" value="08:00"> <button id="remind">Add to my calendar</button></p>
+  <details><summary>How stories are chosen</summary><p>No AI and no ranking by clicks. In this order, the brief takes stories that several of your sources are covering, then your must-reads, then sources that rarely post, then the top post from each of the others. Sources that haven't appeared lately go first.</p></details>
+  <h2>Take it with you</h2>
+  <p class="note">Your sources are saved in this browser only. Copy the link to open them on your phone, keep a backup or share them with a friend. On a phone, add this page to your home screen.</p>
+  <p class="actions"><button id="link">Copy link to my sources</button> <button id="opml">Download for another reader (OPML)</button> <button id="wipe">Delete everything</button></p>
+</main>
+
+<dialog id="reader"><div class="bar"><button id="r-close">Close</button><button id="r-save"></button></div><p class="meta" id="r-meta"></p><h1 id="r-title"></h1>
+<p><button class="btn" id="r-listen" hidden>Listen</button></p><img id="r-img" alt="" hidden><p id="r-note" role="status" hidden></p><div id="r-body"></div><p class="actions"><a class="button" id="r-link" target="_blank" rel="noopener"></a></p></dialog>
+<section id="audio" aria-label="Audio player" hidden><p><b id="au-title"></b> <span id="au-note" role="status"></span></p><div><button id="au-back" aria-label="Back 15 seconds">-15</button><audio id="au" controls preload="metadata"></audio><button id="au-fwd" aria-label="Forward 30 seconds">+30</button><select id="au-speed" aria-label="Speed"><option value="1">1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2x</option></select><button id="au-close">Close</button></div></section>
+<footer><p>Unplugg Feeds sends account names to Wikidata, a public database, to look up who they belong to. Your list stays in your browser. <a href="#privacy">Privacy and terms</a></p></footer>
+<script type="module" src="app.js"></script>
+</html>

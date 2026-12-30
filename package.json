@@ -1,0 +1,21 @@
+{
+  "name": "unplugg-feeds",
+  "version": "0.6.0",
+  "description": "A daily brief from sources you choose, in place of algorithmic feeds",
+  "type": "module",
+  "scripts": {
+    "start": "node dev.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "linkedom": "^0.18.15"
+  },
+  "overrides": {
+    "domutils": "^4.0.0"
+  }
+}

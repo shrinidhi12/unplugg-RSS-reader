@@ -1,0 +1,347 @@
+import { readFiles, namesFromText } from './import.js';
+import { match } from './match.js';
+import { namesFromImages } from './ocr.js';
+import { buildBrief, editionKey, hidden, minutes } from './brief.js';
+import { db, pack, unpack, tidy, VIA } from './store.js';
+import { isPlatform, kind, playAudio, siteName } from './media.js';
+import starter from './starter.js';
+import { PUBS, writerFeed, newsletterFeed } from './follow.js';
+
+const $ = s => document.querySelector(s);
+const el = (t, props = {}, ...kids) => { const e = Object.assign(document.createElement(t), props); e.append(...kids.filter(k => k != null)); return e; };
+const many = (n, s, p = s + 's') => `${n.toLocaleString()} ${n === 1 ? s : p}`;
+const DAY = 864e5;
+const ago = t => { if (!t) return 'no dates given'; const d = Math.floor((Date.now() - t) / DAY); return d < 1 ? 'posted today' : d < 60 ? `last post ${many(d, 'day')} ago` : `last post ${new Date(t).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}`; };
+const when = t => !t ? 'recently' : Date.now() - t < DAY ? new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : new Date(t).toLocaleDateString(undefined, { weekday: 'long' });
+const clean = (t, src) => { let s = t.replace(/(\s+#[\p{L}\p{N}_]+)+\s*$/u, ''); for (const sep of [' | ', ' - ']) if (s.endsWith(sep + src)) s = s.slice(0, -(sep + src).length); return s || t; };
+async function pool(list, n, fn) { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < list.length) await fn(list[i++]); })); }
+const call = async (path, body) => {
+  const asked = JSON.stringify([...new URLSearchParams(path.split('?')[1] || '')].map(([, v]) => v).sort());
+  for (let tries = 0, fresh = ''; ; tries++) {
+    const r = await fetch('/api/' + path + fresh, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
+    if (r.status === 429 && tries < 4) { await new Promise(z => setTimeout(z, 20000)); continue; }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) throw new Error(j.error || 'Something went wrong');
+    // A cache once answered with another source's stories. Never show those: ask again, past the cache.
+    if (JSON.stringify(j.asked) !== asked) { if (fresh) throw new Error('The answer was for another source'); fresh = '&fresh=' + Date.now(); continue; }
+    return j;
+  }
+};
+const find = m => {
+  const q = new URLSearchParams();
+  for (const [k, key, n] of [['site', 'sites', 3], ['feed', 'feeds', 3], ['bluesky', 'bluesky', 1], ['mastodon', 'mastodon', 1]]) for (const v of (m[key] || []).slice(0, n)) q.append(k, v);
+  return [...q].length ? call('find?' + q).then(r => r.feeds) : [];
+};
+const lookAt = a => { a = a.trim(); return find({ sites: [/^https?:\/\//i.test(a) ? a : 'https://' + a] }); };
+
+// --- Screens
+const SCREENS = ['welcome', 'pick', 'follow', 'export', 'work', 'brief', 'off', 'all', 'saved', 'sources', 'privacy'];
+const open = { brief: openBrief, all: openAll, saved: openSaved, sources: openSources, pick: countPicks, follow: openFollow };
+function go(name) { if (location.hash === '#' + name) route(); else location.hash = name; }
+function route() {
+  const h = location.hash.slice(1);
+  if (/^feed=/.test(h)) return openShared(h.slice(5));
+  let s = SCREENS.includes(h) ? h : db.sources.length ? 'brief' : 'welcome';
+  if (!db.sources.length && ['brief', 'all', 'off'].includes(s)) s = 'welcome';
+  if (s === 'work' && !busy && !found.length) s = 'welcome';
+  for (const id of SCREENS) $('#' + id).hidden = id !== s;
+  $('nav').hidden = !db.sources.length || s === 'off';
+  for (const a of document.querySelectorAll('nav a')) a.toggleAttribute('aria-current', a.hash === '#' + s);
+  scrollTo(0, 0); open[s]?.();
+}
+addEventListener('hashchange', route);
+
+// --- Choosing sources
+let found = [], noFeed = [], unknown = [], busy = false;
+const groups = starter.reduce((g, m) => g.set(m.group, [...(g.get(m.group) || []), m]), new Map());
+for (const [name, list] of groups) $('#picks').append(el('h2', { textContent: name }), el('div', { className: 'chips' }, ...list.map(m => el('label', {}, el('input', { type: 'checkbox', value: m.id }), m.name))));
+const picks = () => { const ids = new Set([...document.querySelectorAll('#picks :checked')].map(c => c.value)); return starter.filter(m => ids.has(m.id)); };
+function countPicks() { const n = picks().length + namesFromText($('#names').value).length; $('#pick-count').textContent = n ? `${n} chosen` : ''; $('#go').disabled = !n; }
+$('#picks').onchange = $('#names').oninput = countPicks;
+$('#start').onsubmit = e => {
+  e.preventDefault();
+  const picked = picks().map(m => ({ ...m, label: m.name, net: 'any', person: false, sites: m.sites || [] }));
+  const names = namesFromText($('#names').value).filter(h => !picked.some(m => m.handle === h));
+  run(() => names.map(handle => ({ net: 'any', handle })), picked);
+};
+$('#shots').onchange = async e => {
+  const files = [...e.target.files], tell = t => { $('#shot-status').textContent = t; }; e.target.value = '';
+  if (!files.length) return;
+  $('#go').disabled = $('#shots').disabled = true;
+  try {
+    const names = await namesFromImages(files, tell);
+    if (names.length) $('#names').value = [...new Set([...namesFromText($('#names').value), ...names])].join(', ');
+    tell(names.length ? `Read ${many(names.length, 'name')} from ${many(files.length, 'screenshot')}. Fix any that look wrong, or add more.` : 'No account names could be read. Use a screenshot of the Following list itself.');
+  } catch (x) { tell('Could not read that image: ' + x.message + '.'); } finally { $('#shots').disabled = false; countPicks(); }
+};
+const drop = $('#drop');
+for (const t of ['dragenter', 'dragover']) drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); });
+for (const t of ['dragleave', 'drop']) drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); });
+drop.addEventListener('drop', e => take([...e.dataTransfer.files]));
+$('#file').onchange = e => { const f = [...e.target.files]; e.target.value = ''; take(f); };
+async function take(files) {
+  if (!files.length) return;
+  if (/\.(opml|xml)$/i.test(files[0].name)) {
+    const doc = new DOMParser().parseFromString(await files[0].text(), 'text/xml');
+    const list = tidy([...doc.querySelectorAll('outline[xmlUrl]')].map(o => ({ url: o.getAttribute('xmlUrl'), name: o.getAttribute('title') || o.getAttribute('text'), site: o.getAttribute('htmlUrl') })));
+    if (list.length) { db.addSources(list); go('brief'); } else fail('There are no feeds in that OPML file.');
+    return;
+  }
+  run(() => readFiles(files));
+}
+const say = t => { $('#status').textContent = t; };
+const progress = (v, max) => { const b = $('#bar'); b.hidden = v === null; if (v !== null) { b.max = max || 1; b.value = v; } };
+function fail(t) { found = found.length ? found : [{}]; go('work'); $('#work-title').textContent = 'That did not work'; $('#results').hidden = true; progress(null); say(t); found = []; }
+
+// Tapping goes straight to the brief. An export can hold hundreds of accounts, so it gets a review first.
+async function run(getAccounts, picked) {
+  if (busy) return;
+  busy = true; found = []; noFeed = []; unknown = [];
+  $('#work-title').textContent = 'Finding your sources'; $('#results').hidden = true; progress(0, 1); say(picked ? '' : 'Reading your file.'); go('work');
+  try {
+    const accounts = await getAccounts();
+    if (!accounts.length && !picked?.length) return fail('There is no list of followed accounts in that file. For Instagram, the export must include "Followers and following". For TikTok, choose all data.');
+    const matches = [...(picked || [])]; let done = 0;
+    if (accounts.length) say(`Checking which of ${many(accounts.length, 'account')} are organizations or public figures.`);
+    for (const net of ['any', 'instagram', 'tiktok']) {
+      const hs = accounts.filter(a => a.net === net).map(a => a.handle);
+      for (let i = 0; i < hs.length; i += 100) { const part = hs.slice(i, i + 100); matches.push(...await match(net, part)); progress(done += part.length, accounts.length); }
+    }
+    const known = new Set(matches.map(m => m.net + ':' + m.handle));
+    unknown = accounts.filter(a => !known.has(a.net + ':' + a.handle));
+    const orgs = new Map(); // the same organization on both networks is one entry
+    for (const m of matches) { const o = orgs.get(m.id); if (o) { o.accounts.push(m); o.likely = o.likely && m.likely; } else orgs.set(m.id, { ...m, accounts: [m] }); }
+    // Feeds already checked for the ready-made list help imported accounts too. Some leagues have no feed, so a newsroom covers them.
+    if (!picked) for (const m of orgs.values()) { const s = starter.find(x => x.id === m.id || x.for === m.id); if (s) { m.feeds = [...(s.feeds || []), ...(m.feeds || [])]; if (s.for === m.id) m.name = s.name; } }
+    const list = [...orgs.values()].sort((a, b) => a.person - b.person || b.size - a.size);
+    done = 0; progress(0, list.length);
+    await pool(list, 8, async m => {
+      let feeds = []; try { feeds = await find(m); } catch {}
+      if (feeds.length) found.push({ ...m, feeds, pick: 0, on: !m.likely && (!feeds[0].latest || Date.now() - feeds[0].latest < 365 * DAY) }); else noFeed.push(m);
+      say(`Found ${m.name}. ${++done} of ${list.length}.`); progress(done, list.length);
+    });
+    if (picked) {
+      const missing = [...noFeed.map(m => m.name), ...unknown.map(a => '@' + a.handle)];
+      if (!found.length) return fail(`No feeds turned up for ${missing.join(', ')}. Go back and try a few others.`);
+      db.set('missing', missing); db.addSources(chosen()); return location.hash === '#work' && go('brief');
+    }
+    $('#work-title').textContent = 'Choose what to keep'; progress(null);
+    say(`You follow ${many(accounts.length, 'account')}. ${many(list.length, 'is an organization or public figure', 'are organizations or public figures')}, and ${found.length} of those ${found.length === 1 ? 'has' : 'have'} a working feed.`);
+    $('#results').hidden = false; review();
+  } catch (e) { fail('Something went wrong: ' + e.message + '. Please try again.'); }
+  finally { busy = false; }
+}
+const accountText = m => (m.accounts || [m]).map(a => `@${a.handle}` + (a.net === 'any' ? '' : ` on ${a.net === 'tiktok' ? 'TikTok' : 'Instagram'}`)).join(', ');
+function row(m) {
+  const box = el('input', { type: 'checkbox', checked: m.on, ariaLabel: 'Keep ' + m.name, onchange: () => { m.on = box.checked; countKeep(); } }), info = el('div', { className: 'meta' });
+  const describe = () => { const f = m.feeds[m.pick]; info.textContent = `${m.likely ? 'Likely match by name, please check. ' : ''}${accountText(m)}. ${VIA[f.via]}, ${ago(f.latest)}.`; };
+  describe();
+  const body = el('div', {}, el('b', { textContent: m.name }), info);
+  if (m.feeds.length > 1) {
+    const s = el('select', { ariaLabel: 'Feed for ' + m.name, onchange: () => { m.pick = +s.value; describe(); } }, ...m.feeds.map((f, i) => el('option', { value: i, textContent: `${VIA[f.via]}: ${f.title || f.url}` })));
+    s.value = m.pick; body.append(s);
+  }
+  return el('div', { className: 'row' }, box, body);
+}
+function countKeep() { const n = found.filter(m => m.on).length; $('#save').textContent = `Make my brief from ${many(n, 'source')}`; $('#save').disabled = !n; }
+function addressRow(m, label, list) {
+  const input = el('input', { type: 'text', required: true, placeholder: 'Website address', ariaLabel: 'Website for ' + label }), msg = el('span', { className: 'meta' }), btn = el('button', { textContent: 'Find feed' });
+  return el('li', {}, el('span', { textContent: label }), el('form', { onsubmit: async e => {
+    e.preventDefault(); btn.disabled = true; msg.textContent = 'Looking.';
+    try {
+      const feeds = await lookAt(input.value);
+      if (!feeds.length) { msg.textContent = 'No feed found there.'; return; }
+      list.splice(list.indexOf(m), 1); found.push({ ...m, name: m.name || feeds[0].title || m.handle, feeds, pick: 0, on: true }); review();
+    } catch (x) { msg.textContent = x.message; } finally { btn.disabled = false; }
+  } }, input, btn, msg));
+}
+function review() {
+  const by = (a, b) => (b.size || 0) - (a.size || 0), orgs = found.filter(m => !m.person).sort(by), people = found.filter(m => m.person).sort(by);
+  $('#found').replaceChildren(...orgs.map(row), ...(people.length ? [el('h2', { textContent: 'Public figures' }), ...people.map(row)] : []));
+  $('#nofeed-box').hidden = !noFeed.length; $('#nofeed-box summary').textContent = `${many(noFeed.length, 'organization')} without a feed`; $('#nofeed').replaceChildren(...noFeed.map(m => addressRow(m, m.name, noFeed)));
+  $('#unknown-box').hidden = !unknown.length; $('#unknown-box summary').textContent = many(unknown.length, 'other account'); $('#unknown').replaceChildren(...unknown.map(m => addressRow(m, '@' + m.handle, unknown)));
+  countKeep();
+}
+$('#guess').onclick = async e => {
+  const b = e.target, todo = [...unknown]; b.disabled = true; let n = 0, hit = 0;
+  await pool(todo, 5, async a => {
+    try { const r = await call('guess', a); if (r.feeds.length) { hit++; unknown.splice(unknown.indexOf(a), 1); found.push({ ...a, name: r.feeds[0].title || a.handle, sites: [r.site], feeds: r.feeds, pick: 0, on: true }); } } catch {}
+    b.textContent = `Checked ${++n} of ${todo.length}`;
+  });
+  review(); b.disabled = false; b.textContent = `Found ${hit}. Look again`;
+};
+const chosen = () => found.filter(m => m.on !== false || m.label).map(m => ({ url: m.feeds[m.pick].url, name: m.label || m.name, site: m.sites?.[0] || '', via: m.feeds[m.pick].via }));
+$('#save').onclick = () => { db.set('missing', []); db.addSources(chosen()); go('brief'); };
+
+// --- Posts
+let posts = null, postsFor = '', errors = {}, loading = null;
+function getPosts(tell) {
+  const key = db.sources.map(s => s.url).join();
+  if (posts && postsFor === key) return Promise.resolve(posts);
+  if (loading?.key === key) return loading.p;
+  const p = (async () => {
+    const list = db.sources, items = [], bad = {}; let n = 0;
+    await pool(list, 12, async s => {
+      try { (await call('posts?url=' + encodeURIComponent(s.url))).items.forEach((it, rank) => { if (it.date) items.push({ ...it, title: clean(it.title, s.name), rank, source: s.name, feed: s.url, via: s.via }); }); }
+      catch (e) { bad[s.url] = e.message; }
+      tell(`Reading ${++n} of ${many(list.length, 'source')}.`);
+    });
+    posts = items.sort((a, b) => b.date - a.date); postsFor = key; errors = bad; return posts;
+  })().finally(() => { loading = null; });
+  loading = { key, p }; return p;
+}
+const seen = new Set();
+const isSaved = p => db.saved.some(s => s.link === p.link);
+function toggleSave(p) { db.set('saved', isSaved(p) ? db.saved.filter(s => s.link !== p.link) : [{ ...p, why: undefined, also: undefined }, ...db.saved].slice(0, 200)); }
+function article(p, why) {
+  const a = el('article', { className: seen.has(p.link) ? 'seen' : '' }), mark = () => { seen.add(p.link); a.className = 'seen'; };
+  const type = kind(p), changed = () => { save.textContent = isSaved(p) ? 'Saved' : 'Save'; };
+  const head = el('button', { textContent: p.title, onclick: () => { mark(); openStory(p, changed); } });
+  const save = el('button', { className: 'link', textContent: isSaved(p) ? 'Saved' : 'Save', onclick: () => { toggleSave(p); save.textContent = isSaved(p) ? 'Saved' : 'Save'; } });
+  a.append(el('div', { className: 'meta' }, why ? el('span', { className: 'why', textContent: why + '. ' }) : null, `${p.source}, ${when(p.date)}`), el('h3', {}, head));
+  if (p.summary) a.append(el('p', { textContent: p.summary.length >= 278 ? p.summary.replace(/\s+\S*$/, '') + '…' : p.summary }));
+  if (p.also?.length) { const line = el('p', { className: 'meta' }, 'Also in '); p.also.forEach((x, i) => line.append(i ? ', ' : '', el('button', { className: 'link in', textContent: x.source, title: x.title, onclick: () => openStory(x) }))); a.append(line); }
+  if (type === 'audio') a.append(el('button', { className: 'link', textContent: 'Listen', onclick: () => { mark(); playAudio(p); } }));
+  a.append(save); return a;
+}
+// Every story opens here. Links lead only to publishers' own sites, never to a social platform.
+let opened = 0; const articles = new Map();
+const show = (s, on) => { $(s).hidden = !on; };
+async function openStory(p, after) {
+  const d = $('#reader'), s = $('#r-save'), type = kind(p), platform = isPlatform(p.link, p.via), mine = ++opened;
+  const note = t => { $('#r-note').textContent = t; show('#r-note', t); }, fill = b => $('#r-body').replaceChildren(...b.map(t => el('p', { textContent: t })));
+  note('');
+  $('#r-meta').textContent = `${p.source}, ${when(p.date)}`; $('#r-title').textContent = p.title;
+  const label = () => { s.textContent = isSaved(p) ? 'Saved' : 'Save'; }; label(); s.onclick = () => { toggleSave(p); label(); after?.(); };
+  show('#r-link', !platform && p.link !== p.audio); $('#r-link').href = platform ? '#' : p.link; $('#r-link').textContent = `Open on ${siteName(p.link)}`;
+  show('#r-listen', type === 'audio'); $('#r-listen').onclick = () => { d.close(); playAudio(p); };
+  const img = $('#r-img'); show('#r-img', p.image); img.onerror = () => { img.hidden = true; }; if (p.image) img.src = p.image; else img.removeAttribute('src');
+  fill(p.body || (p.summary ? [p.summary] : []));
+  d.onclose = () => { if (d.open) return; opened++; }; // ignore a late event from the story before
+  if (!d.open) d.showModal(); d.scrollTop = 0;
+  if (type !== 'text' || platform || (p.body || []).join(' ').length > 1800) return;
+  // The feed holds only an excerpt, so fetch the story from the publisher's page.
+  if (!p.body) note('Getting the full story.');
+  let r; try { r = articles.get(p.link) || await call('read?url=' + encodeURIComponent(p.link)); articles.set(p.link, r); } catch { r = {}; }
+  if (mine !== opened) return;
+  if ((r.body || []).join(' ').length > (p.body || []).join(' ').length) { fill(r.body); note(''); if (r.by) $('#r-meta').textContent += `. ${/^by /i.test(r.by) ? r.by : 'By ' + r.by}`; }
+  else note(p.body ? '' : r.paid ? `${p.source} asks for a subscription to read this one.` : `${p.source} doesn't let other apps show the full story. This is the summary it shares.`);
+}
+$('#r-close').onclick = () => $('#reader').close();
+
+// --- The daily brief: made once a day, then it stays put. There is nothing to refresh.
+async function openBrief() {
+  const key = editionKey(), tell = t => { $('#brief-lead').textContent = t; };
+  $('#brief-date').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  if (db.edition?.key !== key) {
+    $('#brief-list').replaceChildren(); $('#fin').hidden = true; tell('Making your brief.');
+    const all = await getPosts(tell);
+    if (db.edition?.key !== key) {
+      const items = buildBrief({ posts: all, sources: db.sources, size: db.settings.size, last: db.edition?.at || 0, words: db.settings.words, shown: db.shown });
+      if (!items.length) { tell(all.length ? 'Nothing new from your sources. Enjoy the quiet.' : 'None of your sources answered. Check your connection and reload the page.'); $('#fin').hidden = !all.length; return; }
+      const shown = { ...db.shown }; for (const i of items) shown[i.feed] = Date.now();
+      try { db.set('edition', { key, at: Date.now(), items }); db.set('shown', shown); } catch { db.edition = { key, at: Date.now(), items }; }
+    }
+  } else if (db.edition.done && !again) return go('off');
+  const items = db.edition.items;
+  tell(`${many(items.length, 'story', 'stories')}, about ${many(minutes(items), 'minute')} to skim.` + (db.missing.length ? ` No feed was found for ${db.missing.join(', ')}.` : ''));
+  $('#brief-list').replaceChildren(...items.map(i => article(i, i.why))); $('#fin').hidden = false;
+}
+let again = false;
+$('#done').onclick = () => { again = false; db.set('missing', []); db.set('edition', { ...(db.edition || { key: editionKey(), at: Date.now(), items: [] }), done: true }); go('off'); };
+$('#again').onclick = () => { again = true; go('brief'); };
+
+// --- All posts
+let unfolded = new Set();
+async function openAll() {
+  const s = $('#source'), v = s.value;
+  s.replaceChildren(el('option', { value: '', textContent: 'All sources' }), ...db.sources.map(x => el('option', { value: x.url, textContent: x.name }))); s.value = db.sources.some(x => x.url === v) ? v : '';
+  $('#posts').replaceChildren(); await getPosts(t => { $('#all-status').textContent = t; }); $('#all-status').textContent = ''; listAll();
+}
+function listAll() {
+  if (!posts) return;
+  const q = $('#q').value.trim().toLowerCase(), src = $('#source').value, now = Date.now(), quiet = new Set(db.sources.filter(s => s.mute > now).map(s => s.url)), out = [], count = new Map(); let day = '';
+  const list = posts.filter(p => p.date > now - 7 * DAY && (src ? p.feed === src : !quiet.has(p.feed)) && !hidden(p, db.settings.words) && (!q || (p.title + ' ' + p.summary + ' ' + p.source).toLowerCase().includes(q)));
+  const dayOf = p => new Date(p.date).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }), total = new Map();
+  for (const p of list) total.set(dayOf(p) + p.feed, (total.get(dayOf(p) + p.feed) || 0) + 1);
+  for (const p of list) {
+    const d = dayOf(p), k = d + p.feed, n = (count.get(k) || 0) + 1; count.set(k, n);
+    if (d !== day) out.push(el('h2', { className: 'day', textContent: day = d }));
+    const fold = !src && !q && !unfolded.has(k);
+    if (!fold || n <= 3) out.push(article(p));
+    if (fold && n === 3 && total.get(k) > 3) out.push(el('button', { className: 'link', textContent: `${total.get(k) - 3} more from ${p.source}`, onclick: () => { unfolded.add(k); listAll(); } }));
+  }
+  out.push(el('h2', { textContent: list.length ? 'The end.' : 'Nothing here.' })); $('#posts').replaceChildren(...out);
+}
+$('#q').oninput = $('#source').onchange = listAll;
+
+function openSaved() { $('#saved-list').replaceChildren(...(db.saved.length ? db.saved.map(p => article(p)) : [el('p', { className: 'lead', textContent: 'Tap Save on any story to keep it here for later.' })])); }
+
+// --- Writers, beats and newsletters
+const follows = u => db.sources.some(s => s.url === u);
+function addOne(url, name) { db.addSources([{ url, name, via: 'website' }]); $('nav').hidden = false; followCount(); }
+function followCount() { const n = db.sources.length; $('#follow-count').textContent = n ? `You follow ${many(n, 'source')}` : ''; }
+const pubNow = () => PUBS.find(p => p.id === $('#pub').value) || PUBS[0];
+$('#pub').append(...PUBS.map(p => el('option', { value: p.id, textContent: p.name }))); $('#pub').onchange = openFollow;
+function openFollow() {
+  const p = pubNow(); $('#wr').hidden = !p.writer; $('#wr-status').textContent = p.writer ? '' : `${p.name} has no feeds for single writers.`;
+  $('#beats').replaceChildren(...p.beats.map(b => el('label', {}, el('input', { type: 'checkbox', checked: follows(b.url), onchange: e => { if (e.target.checked) addOne(b.url, `${p.name}, ${b.name}`); else { db.setSources(db.sources.filter(s => s.url !== b.url)); if (db.edition && !db.edition.done) db.set('edition', null); $('nav').hidden = !db.sources.length; followCount(); } } }), b.name)));
+  followCount();
+}
+async function tryFollow(form, input, status, plan, none) {
+  const b = form.querySelector('button'), tell = t => { status.textContent = t; }, want = plan(input.value); if (!want) return tell(none);
+  if (follows(want.url)) return tell('You already follow that one.');
+  b.disabled = true; tell('Looking for the feed.');
+  try {
+    const r = await call('posts?url=' + encodeURIComponent(want.url)); if (!r.items.length) return tell(none);
+    const last = Math.max(...r.items.map(i => i.date || 0)), name = want.name(r); addOne(want.url, name); input.value = '';
+    tell(`Added ${name}, ${ago(last || null)}. Latest: ${r.items[0].title}`);
+  } catch (e) { tell(/error 404/.test(e.message) ? none : `${e.message}. Please try again later.`); } finally { b.disabled = false; }
+}
+$('#wr').onsubmit = e => { e.preventDefault(); const typed = $('#wr-name').value.trim(); return tryFollow(e.target, $('#wr-name'), $('#wr-status'), t => { const w = writerFeed(pubNow(), t); if (!w) return null; const who = /[/.]\w+\//.test(typed) ? /([\w-]+)\/?$/.exec(typed.replace(/[?#].*$/, ''))[1].replace(/-/g, ' ') : typed.replace(/^by\s+/i, ''); return { url: w.url, name: r => who !== typed && !who.includes(' ') && r.title ? r.title.replace(/\s*\|\s*/, ', ') : `${who.replace(/(^|\s)\p{Ll}/gu, c => c.toUpperCase())}, ${w.pub.name}` }; }, `No feed found for that writer. Check the spelling, or paste the address of their page at ${pubNow().name}.`); };
+$('#nl').onsubmit = e => { e.preventDefault(); return tryFollow(e.target, $('#nl-name'), $('#nl-status'), t => { const url = newsletterFeed(t); return url && { url, name: r => r.title || t.trim() }; }, 'No newsletter found under that name. Paste its web address instead.'); };
+
+// --- Sources and settings
+function openSources() {
+  const now = Date.now(), upd = (x, c) => { db.setSources(db.sources.map(y => y.url === x.url ? { ...y, ...c } : y)); openSources(); };
+  $('#subs').replaceChildren(...db.sources.map(x => el('li', {},
+    el('div', {}, el('b', { textContent: x.name }), el('div', { className: 'meta', textContent: VIA[x.via] + (x.pin ? ', must-read' : '') + (x.mute > now ? `, muted until ${new Date(x.mute).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : '') + (errors[x.url] ? `. Not answering: ${errors[x.url]}` : '') })),
+    el('div', {}, el('button', { className: 'link', textContent: x.pin ? 'Unpin' : 'Must-read', ariaLabel: (x.pin ? 'Unpin ' : 'Make a must-read: ') + x.name, onclick: () => upd(x, { pin: !x.pin }) }),
+      el('button', { className: 'link', textContent: x.mute > now ? 'Unmute' : 'Mute a week', ariaLabel: (x.mute > now ? 'Unmute ' : 'Mute for a week: ') + x.name, onclick: () => upd(x, { mute: x.mute > now ? 0 : now + 7 * DAY }) }),
+      el('button', { className: 'link', textContent: 'Remove', ariaLabel: 'Remove ' + x.name, onclick: () => { db.setSources(db.sources.filter(y => y.url !== x.url)); $('nav').hidden = !db.sources.length; openSources(); } })))));
+  $('#size').value = db.settings.size; $('#words').value = db.settings.words.join(', ');
+}
+$('#add').onsubmit = async e => {
+  e.preventDefault(); const i = $('#add-url'), b = e.target.querySelector('button'), tell = t => { $('#add-status').textContent = t; }; b.disabled = true; tell('Looking for a feed.');
+  try { const f = (await lookAt(i.value))[0]; if (!f) return tell('No feed found at that address.'); db.addSources([{ url: f.url, name: f.title || f.url, via: f.via }]); i.value = ''; tell(`Added ${f.title || f.url}.`); $('nav').hidden = false; openSources(); }
+  catch (x) { tell(x.message + '.'); } finally { b.disabled = false; }
+};
+const settings = c => { db.set('settings', { ...db.settings, ...c }); if (db.edition && !db.edition.done) db.set('edition', null); };
+$('#size').onchange = e => settings({ size: +e.target.value });
+$('#words').onchange = e => settings({ words: e.target.value.toLowerCase().split(',').map(w => w.trim()).filter(Boolean) });
+const file = (name, type, text) => { const a = el('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+function remind() {
+  const t = ($('#time').value || '08:00').replace(':', '') + '00', d = new Date(Date.now() + DAY), day = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`, stamp = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
+  file('daily-brief.ics', 'text/calendar', ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Unplugg Feeds//EN', 'BEGIN:VEVENT', `UID:${crypto.randomUUID()}`, `DTSTAMP:${stamp}`, `DTSTART:${day}T${t}`, 'DURATION:PT10M', 'RRULE:FREQ=DAILY', 'SUMMARY:Read my daily brief', `URL:${location.origin}`, `DESCRIPTION:${location.origin}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT0M', 'DESCRIPTION:Read my daily brief', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n'));
+}
+$('#remind').onclick = $('#remind2').onclick = remind;
+$('#opml').onclick = () => {
+  const x = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\x00-\x1f]/g, ' ');
+  file('my-follows.opml', 'text/x-opml', `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n<head><title>My follows</title></head>\n<body>\n${db.sources.map(s => `<outline type="rss" text="${x(s.name)}" title="${x(s.name)}" xmlUrl="${x(s.url)}"${s.site ? ` htmlUrl="${x(s.site)}"` : ''}/>`).join('\n')}\n</body>\n</opml>\n`);
+};
+$('#link').onclick = async e => {
+  const u = location.origin + '/#feed=' + await pack(db.sources), b = e.target;
+  try { await navigator.clipboard.writeText(u); b.textContent = 'Link copied'; setTimeout(() => { b.textContent = 'Copy link to my sources'; }, 2500); } catch { prompt('Copy this link', u); }
+};
+let sure = 0;
+$('#wipe').onclick = e => { if (Date.now() - sure > 5000) { sure = Date.now(); e.target.textContent = 'Tap again to delete everything'; setTimeout(() => { e.target.textContent = 'Delete everything'; }, 5000); return; } localStorage.clear(); location.href = '/'; };
+// A copied link keeps the list after the #, so it is never sent to the server.
+async function openShared(t) {
+  history.replaceState(null, '', '/'); route();
+  let list = []; try { list = await unpack(t); } catch {}
+  const box = $('#shared'); box.hidden = false; $('#shared-add').hidden = !list.length;
+  box.querySelector('p').textContent = list.length ? `This link holds ${many(list.length, 'source')}: ${list.slice(0, 6).map(s => s.name).join(', ')}${list.length > 6 ? ' and more' : ''}.` : 'This link is damaged. Ask for a new one.';
+  $('#shared-add').onclick = () => { db.addSources(list); box.hidden = true; go('brief'); };
+  $('#shared-no').onclick = () => { box.hidden = true; };
+}
+route();
