@@ -2,7 +2,7 @@
 
 Try it: https://unplugg-feeds.netlify.app
 
-Get your attention back. Visitors choose the sources that matter, read one short brief a day, then log off. They tap from a ready-made list or bring over who they follow with the official Instagram or TikTok export, and the site finds each source's own feed.
+Get your attention back. Visitors choose the sources that matter, read one short brief a day, then log off. They tap from a ready-made list or bring over who they follow with the official Instagram, TikTok or X export, or a Bluesky name, and the site finds each source's own feed.
 
 The brief is made once a day with fixed rules in `public/brief.js`, not AI: stories several sources cover, then must-reads, then sources that rarely post, then the top post from each of the others.
 
@@ -24,7 +24,7 @@ To preview it on your own computer, run `node dev.js` and open http://localhost:
 
 ## Privacy
 
-- Screenshots, exports and the list of names never reach this site's server. Names go from the browser to Wikidata. The one exception is the optional "Look for their websites" button, which sends the unmatched names to the server to try addresses such as name.com.
+- Screenshots, exports and the list of names never reach this site's server. Names go from the browser to Wikidata, and a Bluesky name goes from the browser to Bluesky. The one exception is the optional "Look for their websites" button, which sends the unmatched names to the server to try addresses such as name.com.
 - The server does see which feeds are requested. The code saves nothing about visitors.
 - Sources are saved in the visitor's browser. The link puts them after the #, which browsers do not send to servers.
 
