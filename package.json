@@ -1,6 +1,6 @@
 {
   "name": "unplugg-feeds",
-  "version": "0.8.4",
+  "version": "0.9.0",
   "description": "A daily brief from sources you choose, in place of algorithmic feeds",
   "type": "module",
   "scripts": {

@@ -1,4 +1,4 @@
-import { readFiles, namesFromText } from './import.js';
+import { blueskyFollows, blueskyHandle, readFiles, namesFromText } from './import.js';
 import { match } from './match.js';
 import { namesFromImages } from './ocr.js';
 import { buildBrief, clean, editionKey, hidden, minutes, shortlist, trimAdvice } from './brief.js';
@@ -97,6 +97,13 @@ async function take(files) {
   }
   run(() => readFiles(files));
 }
+$('#bsky').onsubmit = async e => {
+  e.preventDefault(); const b = e.target.querySelector('button'), tell = t => { $('#bsky-status').textContent = t; }, h = blueskyHandle($('#bsky-name').value);
+  if (!h) return tell("That doesn't look like a Bluesky name. It's usually something like you.bsky.social.");
+  b.disabled = true; tell('Looking...');
+  try { const list = await blueskyFollows(h, n => tell(`Found ${n.toLocaleString()} so far...`)); if (!list.length) return tell("That account isn't following anyone."); tell(''); run(() => list); }
+  catch (x) { tell(x instanceof TypeError ? "We couldn't reach Bluesky. Check your internet and try again." : x.message + '.'); } finally { b.disabled = false; }
+};
 const say = t => { $('#status').textContent = t; };
 const progress = (v, max) => { const b = $('#bar'); b.hidden = v === null; if (v !== null) { b.max = max || 1; b.value = v; } };
 function fail(t) { found = found.length ? found : [{}]; go('work'); $('#work-title').textContent = "Well, that didn't work"; $('#results').hidden = true; progress(null); say(t); found = []; }
@@ -108,24 +115,29 @@ async function run(getAccounts, picked) {
   $('#work-title').textContent = 'Looking them up'; $('#results').hidden = true; progress(0, 1); say(picked ? '' : 'Reading your file...'); go('work');
   try {
     const accounts = await getAccounts();
-    if (!accounts.length && !picked?.length) return fail('We couldn\'t find who you follow in that file. On Instagram, make sure you ticked "Followers and following". On TikTok, ask for all your data.');
+    if (!accounts.length && !picked?.length) return fail('We couldn\'t find who you follow in that file. On Instagram, make sure you ticked "Followers and following". On TikTok, ask for all your data. On X, add the whole ZIP, or just the file called "following.js" inside it.');
     const matches = [...(picked || [])]; let done = 0;
     if (accounts.length) say(`Going through ${many(accounts.length, 'account')}...`);
-    for (const net of ['any', 'instagram', 'tiktok']) {
+    for (const net of ['any', 'instagram', 'tiktok', 'x', 'bluesky']) {
       const hs = accounts.filter(a => a.net === net).map(a => a.handle);
       for (let i = 0; i < hs.length; i += 100) { const part = hs.slice(i, i + 100); matches.push(...await match(net, part)); progress(done += part.length, accounts.length); }
     }
     const known = new Set(matches.map(m => m.net + ':' + m.handle));
     unknown = accounts.filter(a => !known.has(a.net + ':' + a.handle));
+    // Every Bluesky account has a feed, so nobody there is lost. A handle that is a web address may lead to a better one.
+    const extras = unknown.filter(a => a.net === 'bluesky').map(a => ({ ...a, id: 'bluesky:' + a.handle, size: 0, person: false, extra: true, bluesky: [a.handle], sites: /\.bsky\.(social|team|app)$/.test(a.handle) ? [] : ['https://' + a.handle] }));
+    const nameless = unknown.filter(a => a.net === 'x').length; unknown = unknown.filter(a => a.net !== 'bluesky' && a.net !== 'x');
     const orgs = new Map(); // the same organization on both networks is one entry
     for (const m of matches) { const o = orgs.get(m.id); if (o) { o.accounts.push(m); o.likely = o.likely && m.likely; } else orgs.set(m.id, { ...m, accounts: [m] }); }
     // Feeds already checked for the ready-made list help imported accounts too. Some leagues have no feed, so a newsroom covers them.
     if (!picked) for (const m of orgs.values()) { const s = starter.find(x => x.id === m.id || x.for === m.id); if (s) { m.feeds = [...(s.feeds || []), ...(m.feeds || [])]; if (s.for === m.id) m.name = s.name; } }
-    const list = [...orgs.values()].sort((a, b) => a.person - b.person || b.size - a.size);
+    const look = extras.filter(m => m.sites.length).slice(0, 150), direct = m => ({ ...m, feeds: [{ url: `https://bsky.app/profile/${m.handle}/rss`, title: m.name, via: 'bluesky', direct: true }], pick: 0, on: false });
+    found.push(...extras.filter(m => !look.includes(m)).map(direct));
+    const list = [...[...orgs.values()].sort((a, b) => a.person - b.person || b.size - a.size), ...look];
     done = 0; progress(0, list.length);
     await pool(list, 8, async m => {
       let feeds = []; try { feeds = await find(m); } catch {}
-      if (feeds.length) found.push({ ...m, feeds, pick: 0, on: !m.likely && (!feeds[0].latest || Date.now() - feeds[0].latest < 365 * DAY) }); else noFeed.push(m);
+      if (!feeds.length && m.extra) found.push(direct(m)); else if (feeds.length) found.push({ ...m, feeds, pick: 0, on: !m.extra && !m.likely && (!feeds[0].latest || Date.now() - feeds[0].latest < 365 * DAY) }); else noFeed.push(m);
       say(`${m.name}... ${++done} of ${list.length}`); progress(done, list.length);
     });
     if (picked) {
@@ -134,15 +146,18 @@ async function run(getAccounts, picked) {
       db.set('missing', missing); db.addSources(chosen()); return location.hash === '#work' && go('brief');
     }
     $('#work-title').textContent = 'Who makes the cut?'; progress(null);
-    say(`You follow ${many(accounts.length, 'account')}, and we found feeds for ${found.length} of them. Untick any you won't miss.`);
+    const sure = found.filter(m => !m.extra).length;
+    say(`You follow ${many(accounts.length, 'account')}, and we found feeds for ${sure} of them. Untick any you won't miss.` + (extras.length ? ` The other ${many(extras.length, 'person', 'people')} are at the bottom.` : '')
+      + (nameless ? ` X only gives out ID numbers, so we couldn't work out ${nameless.toLocaleString()} of them.` : ''));
+    $('#nameless').hidden = !nameless;
     $('#results').hidden = false; review();
   } catch (e) { fail('Something broke: ' + e.message + '. Mind trying again?'); }
   finally { busy = false; }
 }
-const accountText = m => (m.accounts || [m]).map(a => `@${a.handle}` + (a.net === 'any' ? '' : ` on ${a.net === 'tiktok' ? 'TikTok' : 'Instagram'}`)).join(', ');
+const accountText = m => (m.accounts || [m]).map(a => `@${a.user || a.handle}` + (a.net === 'any' ? '' : ` on ${{ tiktok: 'TikTok', instagram: 'Instagram', x: 'X', bluesky: 'Bluesky' }[a.net]}`)).join(', ');
 function row(m) {
   const box = el('input', { type: 'checkbox', checked: m.on, ariaLabel: 'Keep ' + m.name, onchange: () => { m.on = box.checked; countKeep(); } }), info = el('div', { className: 'meta' });
-  const describe = () => { const f = m.feeds[m.pick]; info.textContent = `${m.likely ? 'We think this is them. ' : ''}${accountText(m)}. ${VIA[f.via]}, ${ago(f.latest)}.`; };
+  const describe = () => { const f = m.feeds[m.pick]; info.textContent = `${m.likely ? 'We think this is them. ' : ''}${accountText(m)}. ${VIA[f.via]}${f.direct ? '' : ', ' + ago(f.latest)}.`; };
   describe();
   const body = el('div', {}, el('b', { textContent: m.name }), info);
   if (m.feeds.length > 1) {
@@ -164,8 +179,9 @@ function addressRow(m, label, list) {
   } }, input, btn, msg));
 }
 function review() {
-  const by = (a, b) => (b.size || 0) - (a.size || 0), orgs = found.filter(m => !m.person).sort(by), people = found.filter(m => m.person).sort(by);
+  const by = (a, b) => (b.size || 0) - (a.size || 0), orgs = found.filter(m => !m.person && !m.extra).sort(by), people = found.filter(m => m.person).sort(by), extra = found.filter(m => m.extra).sort((a, b) => a.name.localeCompare(b.name));
   $('#found').replaceChildren(...orgs.map(row), ...(people.length ? [el('h2', { textContent: 'Public figures' }), ...people.map(row)] : []));
+  $('#extra-box').hidden = !extra.length; $('#extra-box').open ||= extra.length > 0 && !orgs.length && !people.length; $('#extra-box summary').textContent = `${many(extra.length, 'more person', 'more people')} you follow on Bluesky`; $('#extra').replaceChildren(...extra.map(row));
   $('#nofeed-box').hidden = !noFeed.length; $('#nofeed-box summary').textContent = `${noFeed.length} we couldn't find a feed for`; $('#nofeed').replaceChildren(...noFeed.map(m => addressRow(m, m.name, noFeed)));
   $('#unknown-box').hidden = !unknown.length; $('#unknown-box summary').textContent = `${many(unknown.length, 'account')} we didn't recognize`; $('#unknown').replaceChildren(...unknown.map(m => addressRow(m, '@' + m.handle, unknown)));
   countKeep();

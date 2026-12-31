@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
-import { parseText, readFiles, namesFromText } from '../public/import.js';
+import { blueskyHandle, parseText, readFiles, namesFromText } from '../public/import.js';
 import { parseFeed } from '../lib/feed.js';
 import http from 'node:http';
 import { privateIp, get } from '../lib/net.js';
@@ -161,4 +161,24 @@ test('Trimming points at quiet, unopened and very busy sources, never at must-re
   const posts = [p('old', 200, 1), ...Array.from({ length: 50 }, (_, i) => p('loud', i / 25, i)), ...Array.from({ length: 50 }, (_, i) => p('must', i / 25, i)), p('good', 1, 1), p('skip', 1, 1)];
   const a = trimAdvice({ posts, now, sources: ['old', 'loud', 'good', 'skip', 'dead'].map(url => ({ url })).concat({ url: 'must', pin: true }), errors: { dead: 'x' }, stats: { skip: [6, 0], good: [6, 4] } }), g = Object.fromEntries(a.map(x => [x.source.url, x.group]));
   assert.deepEqual(g, { old: 'quiet', loud: 'loud', good: 'keep', skip: 'unopened', dead: 'quiet', must: 'keep' }); const out = shortlist(a, 2); assert.ok(!out.has('must') && !out.has('good') && out.size === 4);
+});
+
+test('X export: account numbers, following only', () => {
+  const js = 'window.YTD.following.part0 = [ { "following" : { "accountId" : "11348282", "userLink" : "https://twitter.com/intent/user?user_id=11348282" } } ]';
+  assert.deepEqual(parseText('data/following.js', js), [{ net: 'x', handle: '11348282' }]);
+  assert.deepEqual(parseText('data/follower.js', js.replaceAll('following', 'follower')), []); assert.match(buildQuery('x', ['1']), /pq:P6552/);
+});
+test('Bluesky names from a handle, a short name or a link', () => {
+  assert.deepEqual(['@NPR.org', 'jay', 'https://bsky.app/profile/wired.com?x=1', 'two words'].map(blueskyHandle), ['npr.org', 'jay.bsky.social', 'wired.com', null]);
+});
+test('A ZIP64 archive opens', async () => {
+  const d = mkdtempSync('/tmp/z64-'); execFileSync('python3', ['-I', '-c', `
+import zipfile, sys
+zipfile.ZIP64_LIMIT = 10; zipfile.ZIP_FILECOUNT_LIMIT = 1
+with zipfile.ZipFile(sys.argv[1], 'w', zipfile.ZIP_DEFLATED) as z:
+    z.writestr('data/tweets.js', 'x' * 500)
+    z.writestr('data/following.js', 'window.YTD.following.part0 = [{"following":{"accountId":"807095"}}]')
+`, d + '/x.zip']);
+  assert.ok(readFileSync(d + '/x.zip').includes(Buffer.from([0x50, 0x4b, 6, 6])));
+  assert.deepEqual(await readFiles([new File([readFileSync(d + '/x.zip')], 'x.zip')]), [{ net: 'x', handle: '807095' }]);
 });

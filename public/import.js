@@ -1,4 +1,4 @@
-// Reads Instagram and TikTok data exports. Runs in the browser, so the export never leaves it.
+// Reads Instagram, TikTok and X data exports, and asks Bluesky for its public follow list. Runs in the browser, so the export never leaves it.
 // Works out only who you follow. Everything else in the export is ignored.
 const RESERVED = new Set(['p', 'reel', 'reels', 'explore', 'stories', 'accounts', 'tv', 'direct', 'about', 'legal']);
 
@@ -39,6 +39,10 @@ export function parseText(name, text) {
   if (base.endsWith('.json')) {
     try { return parseJson(JSON.parse(text)); } catch { return []; }
   }
+  // X lists the accounts you follow by number only. Wikidata knows the numbers of well-known accounts.
+  if (/^following(-part\d+)?\.js$/.test(base)) {
+    try { return JSON.parse(text.slice(text.indexOf('['))).map(e => String(e?.following?.accountId || '')).filter(id => /^\d{1,20}$/.test(id)).map(handle => ({ net: 'x', handle })); } catch { return []; }
+  }
   // Only files named "following": the followers file has the same layout.
   if (!/^following(?!_hashtag)/.test(base)) return [];
   if (/\.html?$/.test(base)) {
@@ -54,7 +58,7 @@ export function parseText(name, text) {
 
 const wanted = n => {
   const b = n.split('/').pop().toLowerCase();
-  return /^following(?!_hashtag).*\.(json|html?|txt)$/.test(b) || /^user_data.*\.json$/.test(b) || /tiktok.*\.json$/.test(b);
+  return /^following(?!_hashtag).*\.(json|html?|txt)$/.test(b) || /^following(-part\d+)?\.js$/.test(b) || /^user_data.*\.json$/.test(b) || /tiktok.*\.json$/.test(b);
 };
 
 // Small ZIP reader. Opens only the files that can hold a follow list.
@@ -65,14 +69,29 @@ export async function readZip(blob) {
   let e = tail.byteLength - 22;
   while (e >= 0 && tail.getUint32(e, true) !== 0x06054b50) e--;
   if (e < 0) throw new Error('That ZIP looks incomplete. Try downloading it again');
-  const size = tail.getUint32(e + 12, true), start = tail.getUint32(e + 16, true);
-  if (start === 0xffffffff) throw new Error('That ZIP is too big for us. Ask for a new one with only "Followers and following" ticked');
+  let size = tail.getUint32(e + 12, true), start = tail.getUint32(e + 16, true);
+  if (start === 0xffffffff || size === 0xffffffff || tail.getUint16(e + 10, true) === 0xffff) { // a very large ZIP keeps the real numbers elsewhere
+    const bad = () => new Error('That ZIP looks incomplete. Try downloading it again');
+    if (e < 20 || tail.getUint32(e - 20, true) !== 0x07064b50) throw bad();
+    const at = Number(tail.getBigUint64(e - 12, true)), big = await view(at, at + 56);
+    if (big.byteLength < 56 || big.getUint32(0, true) !== 0x06064b50) throw bad();
+    size = Number(big.getBigUint64(40, true)); start = Number(big.getBigUint64(48, true));
+  }
   const dir = await view(start, start + size), dec = new TextDecoder();
   const files = [];
   for (let p = 0; p + 46 <= dir.byteLength && dir.getUint32(p, true) === 0x02014b50;) {
     const nl = dir.getUint16(p + 28, true), xl = dir.getUint16(p + 30, true), cl = dir.getUint16(p + 32, true);
     const name = dec.decode(new Uint8Array(dir.buffer, p + 46, nl));
-    if (wanted(name)) files.push({ name, method: dir.getUint16(p + 10, true), csize: dir.getUint32(p + 20, true), off: dir.getUint32(p + 42, true) });
+    if (wanted(name)) {
+      const f = { name, method: dir.getUint16(p + 10, true), csize: dir.getUint32(p + 20, true), off: dir.getUint32(p + 42, true) };
+      for (let x = p + 46 + nl, end = x + xl; x + 4 <= end; x += 4 + dir.getUint16(x + 2, true)) if (dir.getUint16(x, true) === 1) {
+        let v = x + 4; const next = () => { const n = Number(dir.getBigUint64(v, true)); v += 8; return n; };
+        if (dir.getUint32(p + 24, true) === 0xffffffff) next();
+        if (f.csize === 0xffffffff) f.csize = next();
+        if (f.off === 0xffffffff) f.off = next();
+      }
+      files.push(f);
+    }
     p += 46 + nl + xl + cl;
   }
   const out = [];
@@ -94,6 +113,24 @@ export async function readFiles(files) {
     for (const p of parts) for (const a of parseText(p.name, p.text)) found.set(a.net + ':' + a.handle, a);
   }
   return [...found.values()];
+}
+
+// Bluesky follows are public, so a handle is enough. The browser asks Bluesky directly.
+export function blueskyHandle(t) {
+  const h = t.trim().toLowerCase().replace(/^https?:\/\/bsky\.app\/profile\//, '').replace(/^@/, '').replace(/[/?#].*$/, '');
+  return /^[a-z0-9-]+$/.test(h) ? h + '.bsky.social' : /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h) ? h : null;
+}
+export async function blueskyFollows(actor, tell = () => {}) {
+  const out = new Map(); let cursor = '';
+  for (let page = 0; page < 100; page++) {
+    const r = await fetch('https://public.api.bsky.app/xrpc/app.bsky.graph.getFollows?' + new URLSearchParams({ actor, limit: 100, ...(cursor && { cursor }) }));
+    if (r.status === 400) throw new Error("We couldn't find that name on Bluesky. Check the spelling");
+    if (!r.ok) throw new Error("Bluesky isn't answering right now. Try again in a bit");
+    const j = await r.json();
+    for (const f of j.follows || []) if (f.handle && f.handle !== 'handle.invalid') out.set(f.handle.toLowerCase(), { net: 'bluesky', handle: f.handle.toLowerCase(), name: f.displayName?.trim() || f.handle });
+    tell(out.size); cursor = j.cursor; if (!cursor) break;
+  }
+  return [...out.values()];
 }
 
 // Account names from typed words, a pasted Following list, or text read from a screenshot.

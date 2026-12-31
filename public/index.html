@@ -49,7 +49,7 @@
   <p>Most websites, newsletters and podcasts keep a running list of what they've just posted. That list is an RSS feed. Tell us which ones you like and we'll check them for you, then hand you the good stuff once a day.</p>
   <h2>Ready to make yours?</h2>
   <div class="ways">
-    <a class="way" href="#export"><b>Import</b><span>Bring who you follow from Instagram, TikTok or another reader.</span></a>
+    <a class="way" href="#export"><b>Import</b><span>Bring who you follow from Instagram, TikTok, X, Bluesky or another reader.</span></a>
     <a class="way main" href="#pick"><b>Build from scratch</b><span>Pick one-by-one</span></a>
   </div>
   <p class="note"><a href="#welcome">Back</a></p>
@@ -59,7 +59,7 @@
   <h1>Ready to make yours?</h1>
   <p class="lead">You can always change things later.</p>
   <div class="ways">
-    <a class="way main" href="#export"><b>Import</b><span>Bring who you follow from Instagram, TikTok or another reader.</span></a>
+    <a class="way main" href="#export"><b>Import</b><span>Bring who you follow from Instagram, TikTok, X, Bluesky or another reader.</span></a>
     <a class="way" href="#pick"><b>Build from scratch</b><span>Pick one-by-one</span></a>
   </div>
   <p class="note"><a href="#welcome">Back</a></p>
@@ -126,12 +126,19 @@
       <li>Open <a href="https://www.tiktok.com/setting/download-your-data" target="_blank" rel="noopener noreferrer">TikTok's download page</a>, or look for <b>Download your data</b> in the app's settings.</li>
       <li>Choose the <b>JSON</b> format and request the file.</li>
       <li>Grab it within four days or so. After that the link stops working.</li></ol><p class="note">This can take them a few days. <a href="#pick">Pick a few favorites</a> while you wait.</p></details>
+  <details class="from" name="from"><summary>X</summary><ol>
+      <li>Open <a href="https://x.com/settings/download_your_data" target="_blank" rel="noopener noreferrer">X's download page</a>, or go to <b>Settings and privacy</b>, then <b>Your account</b>, then <b>Download an archive of your data</b>.</li>
+      <li>Type your password and choose <b>Request archive</b>.</li>
+      <li>Wait for the email, then download the ZIP file.</li></ol><p class="note">This can take them a day or more. <a href="#pick">Pick a few favorites</a> while you wait.</p></details>
+  <details class="from" name="from"><summary>Bluesky</summary><p>You don't need a file for this one. Just type your Bluesky name.</p>
+    <form id="bsky"><input id="bsky-name" type="text" required autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="you.bsky.social" aria-label="Your Bluesky name"> <button>Find who I follow</button></form>
+    <p id="bsky-status" role="status" class="note"></p></details>
   <details class="from" name="from"><summary>Somewhere else</summary><ul class="plain">
     <li><b>Another social app:</b> <a href="#pick" class="to-names">type in who you follow, or add screenshots</a>.</li>
     <li><b>Email newsletters:</b> <a href="#follow">paste a link to an issue</a>.</li>
     <li><b>Unplugg Feeds on another device:</b> open your sync link on this one.</li></ul></details>
   <h2>Got your file?</h2>
-  <label id="drop"><input type="file" id="file" multiple accept=".zip,.json,.html,.txt,.opml,.xml"><b>Drop it here</b><span>or click to find it</span></label>
+  <label id="drop"><input type="file" id="file" multiple accept=".zip,.json,.js,.html,.txt,.opml,.xml"><b>Drop it here</b><span>or click to find it</span></label>
   <p class="note">It never leaves your device.</p>
   <p>Changed your mind? <a href="#pick">Build from scratch</a></p>
 </main>
@@ -142,6 +149,8 @@
   <progress id="bar"></progress>
   <div id="results" hidden>
     <div id="found"></div>
+    <details id="extra-box"><summary></summary><p class="note">Tick anyone you want in your brief.</p><div id="extra"></div></details>
+    <p id="nameless" class="note" hidden>Missing someone from X? <a href="#follow">Look them up</a> or <a href="#pick">pick from our list</a>.</p>
     <details id="nofeed-box"><summary></summary><p class="note">We couldn't find a feed for these. If you know their website, paste it in.</p><ul id="nofeed"></ul></details>
     <details id="unknown-box"><summary></summary>
       <p class="note">Probably friends, creators and small businesses. Some of them have their own websites, and we can go look.</p>
@@ -182,6 +191,7 @@
   <p>We don't have accounts, we don't run ads and we don't track you. Your list, your saved stories and your place in a podcast all live on your own device. You can wipe the lot under Sources.</p>
   <h2>Who else sees anything</h2>
   <ul class="plain"><li>When you type in or import account names, we look them up on Wikidata to work out who they are. If you ask us to look for their websites, those names go to our server too.</li>
+  <li>If you import from Bluesky, your browser asks Bluesky who you follow. That list is already public there.</li>
   <li>Our server fetches your feeds and the articles you open. We don't keep a record of who asked for what. Netlify runs the server.</li>
   <li>Pictures and podcasts come straight from whoever made them, so they can see your IP address, same as if you visited their site.</li></ul>
   <h2>Sync</h2>

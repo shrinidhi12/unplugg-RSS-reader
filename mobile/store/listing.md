@@ -17,7 +17,7 @@ Get your attention back.
 Tell Unplugg Feeds who you like reading, and it makes you one short brief a day. Read it, then get on with your life. When you hit the end, that's really the end.
 
 - Pick from well-known sources, or follow one writer, topic, podcast or newsletter
-- Bring who you follow from Instagram, TikTok or another RSS reader
+- Bring who you follow from Instagram, TikTok, X, Bluesky or another RSS reader
 - Read stories and listen to podcasts right in the app
 - Get a nudge once a day, whenever suits you
 - Following too much? It'll help you cut down

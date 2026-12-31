@@ -1,11 +1,13 @@
 // Matches account names to organizations with Wikidata. Runs in the browser, so the names you follow go
 // straight to Wikidata and never pass through this site's server.
-const HANDLE_PROP = { instagram: 'P2003', tiktok: 'P7085' };
+const HANDLE_PROP = { instagram: 'P2003', tiktok: 'P7085', bluesky: 'P12361' };
 
 export function buildQuery(net, handles, prop = HANDLE_PROP[net]) {
   const v = handles.map(h => JSON.stringify(h)).join(' ');
-  return `SELECT ?h ?i ?n ?l ?p ?v WHERE {
-  VALUES ?h { ${v} } ?i wdt:${prop} ?h . ?i wikibase:sitelinks ?n .
+  // X exports hold account numbers, which Wikidata keeps next to the account name.
+  const link = net === 'x' ? '?st pq:P6552 ?h ; ps:P2002 ?u . ?i p:P2002 ?st .' : `?i wdt:${prop} ?h .`;
+  return `SELECT ?h ?i ?n ?l ?p ?v ${net === 'x' ? '?u ' : ''}WHERE {
+  VALUES ?h { ${v} } ${link} ?i wikibase:sitelinks ?n .
   OPTIONAL { ?i rdfs:label ?l . FILTER(LANG(?l) IN ("en","mul")) }
   OPTIONAL { VALUES ?p { wdt:P856 wdt:P1019 wdt:P12361 wdt:P4033 wdt:P31 } ?i ?p ?v . }
 }`;
@@ -16,6 +18,7 @@ export function readMatches(net, json) {
     const k = b.h.value + '|' + b.i.value;
     const m = items.get(k) || items.set(k, { net, handle: b.h.value, id: b.i.value.split('/').pop(), name: b.h.value, size: +b.n.value, sites: [], feeds: [], bluesky: [], mastodon: [], person: false }).get(k);
     if (b.l) m.name = b.l.value;
+    if (b.u) m.user = b.u.value;
     if (!b.p || !b.v) continue;
     const p = b.p.value.split('/').pop(), v = b.v.value;
     const list = { P856: 'sites', P1019: 'feeds', P12361: 'bluesky', P4033: 'mastodon' }[p];
