@@ -9,9 +9,11 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
 <header>
   <a class="mark" href="#">Unplugg Feeds</a>
   <nav hidden><a href="#brief">Brief</a><a href="#all">All posts</a><a href="#saved">Saved</a><a href="#sources">Sources</a></nav>
+  <button class="link theme" type="button">Dark mode</button>
 </header>
 <aside id="shared" hidden><p></p><p class="actions"><button class="btn" id="shared-add">Add these sources</button> <button id="shared-no">No thanks</button></p></aside>
 
@@ -217,6 +219,7 @@
   <p><label for="size">Show me</label> <select id="size"><option value="5">5 stories</option><option value="10">10 stories</option><option value="20">20 stories</option></select></p>
   <p><label for="words">Hide anything about</label> <input id="words" type="text" placeholder="spoilers, celebrity"></p>
   <p><label for="time">Remind me at</label> <input id="time" type="time" value="08:00"> <button id="remind">Add to my calendar</button></p>
+  <p><label for="theme">Colors</label> <select id="theme"><option value="light">Light</option><option value="dark">Dark</option><option value="auto">Match my device</option></select></p>
   <details><summary>How we pick your stories</summary><p>Big stories come first, meaning a few of your sources are covering the same thing. Then your must-reads, then anyone who hardly ever posts, then the top story from everyone else. If we haven't shown you someone in a while, they get bumped up.</p></details>
   <div id="digest-box" hidden><h2>Get your brief by email</h2>
     <form id="digest-form"><p class="note">Same brief, in your inbox once a day. We'll need to keep your email and your list of sources to send it.</p>
@@ -237,7 +240,7 @@
   <p class="actions"><button id="link">Copy a link to my list</button> <button id="opml">Download my list (OPML)</button> <button id="wipe">Delete everything</button></p>
 </main>
 
-<dialog id="reader"><div class="bar"><button id="r-close">Close</button><button id="r-save"></button></div><p class="meta" id="r-meta"></p><h1 id="r-title"></h1>
+<dialog id="reader"><div class="bar"><button id="r-close">Close</button><button class="link theme" type="button">Dark mode</button><button id="r-save"></button></div><p class="meta" id="r-meta"></p><h1 id="r-title"></h1>
 <p><button class="btn" id="r-listen" hidden>Listen</button></p><img id="r-img" alt="" hidden><p id="r-note" role="status" hidden></p><div id="r-body"></div><details id="r-links" hidden><summary>Links in this email</summary><ul class="plain"></ul></details><p class="actions"><a class="button" id="r-link" target="_blank" rel="noopener"></a></p></dialog>
 <section id="audio" aria-label="Audio player" hidden><p><b id="au-title"></b> <span id="au-note" role="status"></span></p><div><button id="au-back" aria-label="Back 15 seconds">-15</button><audio id="au" controls preload="metadata"></audio><button id="au-fwd" aria-label="Forward 30 seconds">+30</button><select id="au-speed" aria-label="Speed"><option value="1">1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2x</option></select><button id="au-close">Close</button></div></section>
 <footer><p>Made by <a href="https://unplugg.me" target="_blank" rel="noopener">Unplugg</a>. <a href="#privacy">Privacy</a></p></footer>
